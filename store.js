@@ -59,6 +59,8 @@ class Store {
     this.settings = clone(DEFAULT_SETTINGS);
     this.draw = null; // último sorteio publicado pelos masters
     this.live = null; // rodada ao vivo publicada (todo mundo acompanha)
+    this.clips = []; // vídeos dos lances (índice); o vídeo em si fica em pedaços em settings/clip-<id>-<n>
+    this._localClips = {};
     this.finance = {}; // caixa por mês: { 'AAAA-MM': {...} } (só masters)
     this.masters = []; // comissão: [{ id, playerId, name, cpfEnd, h? }] (só masters enxergam)
     this.user = null; // { name, uid? }
@@ -195,6 +197,9 @@ class Store {
     }, err => console.error(err));
     fsM.onSnapshot(fsM.doc(db, 'settings', 'draw'), snap => {
       this.draw = snap.exists() ? snap.data() : null; this._emit();
+    }, err => console.error(err));
+    fsM.onSnapshot(fsM.doc(db, 'settings', 'clips'), snap => {
+      this.clips = (snap.exists() ? snap.data().list || [] : []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)); this._emit();
     }, err => console.error(err));
     fsM.onSnapshot(fsM.doc(db, 'settings', 'main'), snap => {
       this.settings = normSettings(snap.exists() ? snap.data() : null);
@@ -495,6 +500,55 @@ class Store {
     try { localStorage.setItem('capelota:receipts', JSON.stringify(all)); } catch (e) { throw new Error('Sem espaço no aparelho para o comprovante.'); }
     return id;
   }
+  // ---------- vídeos dos lances ----------
+  // O vídeo vai em base64, dividido em pedaços de ~700 KB (cada documento do banco aceita até 1 MB).
+  async saveClip(meta, b64, thumb) {
+    this._requireMaster();
+    const PART = 700000;
+    const parts = []; for (let i = 0; i < b64.length; i += PART) parts.push(b64.slice(i, i + PART));
+    const m = { ...meta, parts: parts.length, by: this.user?.name || '', at: meta.at || Date.now() };
+    if (this.mode === 'cloud') {
+      const { db, fsM } = this.fb;
+      for (let k = 0; k < parts.length; k++) await fsM.setDoc(fsM.doc(db, 'settings', `clip-${m.id}-${k}`), { d: parts[k] });
+      if (thumb) await fsM.setDoc(fsM.doc(db, 'settings', `clipt-${m.id}`), { d: thumb });
+      return this._cloudWrite(fsM.setDoc(fsM.doc(db, 'settings', 'clips'), { list: fsM.arrayUnion(m) }, { merge: true }));
+    }
+    this._localClips[m.id] = { parts, thumb }; this.clips = [m, ...this.clips]; this._emit(); return 'ok';
+  }
+  async getClipParts(m) {
+    if (this.mode === 'cloud') {
+      const { db, fsM } = this.fb;
+      const snaps = await Promise.all(Array.from({ length: m.parts }, (_, k) => fsM.getDoc(fsM.doc(db, 'settings', `clip-${m.id}-${k}`))));
+      return snaps.map(x => x.exists() ? x.data().d : '');
+    }
+    return this._localClips[m.id]?.parts || [];
+  }
+  async getClipThumb(id) {
+    if (this.mode === 'cloud') { const { db, fsM } = this.fb; const x = await fsM.getDoc(fsM.doc(db, 'settings', `clipt-${id}`)); return x.exists() ? x.data().d : ''; }
+    return this._localClips[id]?.thumb || '';
+  }
+  async updateClip(m, changes) {
+    this._requireMaster();
+    const n = { ...m, ...changes };
+    if (this.mode === 'cloud') {
+      const { db, fsM } = this.fb; const ref = fsM.doc(db, 'settings', 'clips');
+      await fsM.setDoc(ref, { list: fsM.arrayRemove(m) }, { merge: true });
+      return this._cloudWrite(fsM.setDoc(ref, { list: fsM.arrayUnion(n) }, { merge: true }));
+    }
+    this.clips = this.clips.map(x => x.id === m.id ? n : x); this._emit(); return 'ok';
+  }
+  async deleteClip(m) {
+    this._requireMaster();
+    if (this.mode === 'cloud') {
+      const { db, fsM } = this.fb;
+      await this._cloudWrite(fsM.setDoc(fsM.doc(db, 'settings', 'clips'), { list: fsM.arrayRemove(m) }, { merge: true }));
+      for (let k = 0; k < (m.parts || 0); k++) fsM.deleteDoc(fsM.doc(db, 'settings', `clip-${m.id}-${k}`)).catch(() => {});
+      fsM.deleteDoc(fsM.doc(db, 'settings', `clipt-${m.id}`)).catch(() => {});
+      return 'ok';
+    }
+    delete this._localClips[m.id]; this.clips = this.clips.filter(x => x.id !== m.id); this._emit(); return 'ok';
+  }
+
   async getReceipt(id) {
     if (!id) return null;
     if (this.mode === 'cloud') { const { db, fsM } = this.fb; const snap = await fsM.getDoc(fsM.doc(db, 'receipts', id)); return snap.exists() ? snap.data() : null; }

@@ -2,6 +2,7 @@ import { store, onlyDigits, validCpf, maskCpfEnd } from './store.js';
 import * as C from './calc.js';
 import * as L from './live.js';
 import * as K from './caixa.js';
+import * as V from './clips.js';
 L.setPublisher(l => { store.saveLive(l)?.catch?.(() => {}); });
 // qualquer master controla a partida: o estado ao vivo vem do banco quando ele é mais novo
 L.setRemote(() => store.isMaster && (store.mode !== 'cloud' || store.liveAt !== undefined) ? { live: store.live, at: store.liveAt || 0 } : null);
@@ -174,10 +175,11 @@ function route() {
 }
 
 // Torcedor (sem login): só times sorteados, ranking e craque/time ideal. Masters veem tudo.
-const PUBLIC_ROUTES = ['sorteio', 'ranking', 'premios', 'ajustes', 'atleta', 'rodada'];
-const TABS_MASTER = [['inicio', 'Início', 'home'], ['ranking', 'Ranking', 'rank'], ['atletas', 'Atletas', 'cards'], ['sorteio', 'Sorteio', 'shuffle'], ['premios', 'Prêmios', 'trophy'], ['caixa', 'Caixa', 'cash']];
-const TABS_PUBLIC = [['sorteio', 'Times', 'shirt'], ['ranking', 'Ranking', 'rank'], ['premios', 'Craque do mês', 'trophy']];
+const PUBLIC_ROUTES = ['sorteio', 'ranking', 'premios', 'ajustes', 'atleta', 'rodada', 'videos'];
+const TABS_MASTER = [['inicio', 'Início', 'home'], ['ranking', 'Ranking', 'rank'], ['atletas', 'Atletas', 'cards'], ['sorteio', 'Sorteio', 'shuffle'], ['premios', 'Prêmios', 'trophy'], ['videos', 'Vídeos', 'play'], ['caixa', 'Caixa', 'cash']];
+const TABS_PUBLIC = [['sorteio', 'Times', 'shirt'], ['ranking', 'Ranking', 'rank'], ['premios', 'Craque do mês', 'trophy'], ['videos', 'Vídeos', 'play']];
 const TAB_ICONS = {
+  play: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.2v5.6l4.8-2.8z"/>',
   cash: '<rect x="2.5" y="6" width="19" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.6"/><path d="M6 9.5v.01M18 15.5v.01M5 6l9-3 2 3"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   rank: '<path d="M4 21V11M10 21V4M16 21v-7M22 21H2"/>',
@@ -206,7 +208,7 @@ function render() {
     if (!store.authReady) { view.innerHTML = `<div class="boot"><img src="icons/logo-256.png" alt="" width="120"><p>Carregando a resenha…</p></div>`; return; }
     history.replaceState(null, '', '#/sorteio'); r = route();
   }
-  const tab = { caixa: 'caixa', partida: 'inicio', inicio: 'inicio', rodada: 'inicio', lancar: 'inicio', ranking: 'ranking', atletas: 'atletas', atleta: store.isMaster ? 'atletas' : 'ranking', sorteio: 'sorteio', premios: 'premios' }[r.name];
+  const tab = { caixa: 'caixa', partida: 'inicio', inicio: 'inicio', rodada: 'inicio', lancar: 'inicio', ranking: 'ranking', atletas: 'atletas', atleta: store.isMaster ? 'atletas' : 'ranking', sorteio: 'sorteio', premios: 'premios', videos: 'videos' }[r.name];
   $$('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   const chip = $('#masterChip');
   chip.hidden = !store.isMaster;
@@ -217,12 +219,13 @@ function render() {
     return;
   }
   view.classList.remove('has-savebar');
-  const views = { inicio: vInicio, ranking: vRanking, atletas: vAtletas, atleta: vAtleta, sorteio: vSorteio, premios: vPremios, ajustes: vAjustes, rodada: vRodada, lancar: vLancar, partida: vPartida, caixa: vCaixa };
+  const views = { inicio: vInicio, ranking: vRanking, atletas: vAtletas, atleta: vAtleta, sorteio: vSorteio, premios: vPremios, ajustes: vAjustes, rodada: vRodada, lancar: vLancar, partida: vPartida, caixa: vCaixa, videos: vVideos };
   const fn = views[r.name] || vInicio;
   // guarda a rolagem lateral das fileiras de abas/filtros para não voltar ao começo a cada toque
   const sameRoute = state.lastRendered === location.hash;
   const sx = sameRoute ? [...view.querySelectorAll('.chips, .seg')].map(e => e.scrollLeft) : [];
   view.innerHTML = fn(r.arg);
+  setTimeout(loadThumbs, 0);
   state.lastRendered = location.hash;
   const rows = [...view.querySelectorAll('.chips, .seg')];
   rows.forEach((e, i) => {
@@ -584,6 +587,7 @@ function vRodada(id) {
     </div>
     ${r.note ? `<p class="sec muted" style="margin-top:14px">${esc(r.note)}</p>` : ''}
     ${roundBestHTML(r)}
+    ${store.clips.some(c => c.date === r.date) ? `<section class="sec"><div class="sec-head"><h2>Gols e lances em vídeo</h2><a class="muted small" href="#/videos">ver todos</a></div>${clipsListHTML(store.clips.filter(c => c.date === r.date), '')}</section>` : ''}
     ${roundMatchesHTML(r)}
     <section class="sec">${roundSheet(r)}</section>
     ${store.isMaster ? `<div class="btn-row sec"><a class="btn primary" href="#/lancar/${r.date}">${I.edit}Editar rodada</a><button class="btn danger" data-act="round-del" data-date="${r.date}">Apagar rodada</button></div>
@@ -1342,6 +1346,7 @@ function liveViewHTML(l) {
   }
   return `${top}
     ${liveLeadersHTML(l)}
+    ${store.clips.some(c => c.night === l.id) ? `<div class="lbl-sm" style="margin-top:14px">Lances em vídeo</div>${clipsListHTML(store.clips.filter(c => c.night === l.id).slice(0, 4), '')}` : ''}
     <div class="lbl-sm" style="margin-top:14px">Classificação da noite</div>${liveTableHTML(l)}
     ${l.history.length ? `<div class="lbl-sm" style="margin-top:12px">Partidas</div>${liveHistHTML(l, store.isMaster)}` : ''}
     <div class="lbl-sm" style="margin-top:12px">Times</div>
@@ -1371,7 +1376,7 @@ function refreshLiveViewer() {
   const box = document.getElementById('lvViewer');
   if (!box) return;
   if (!liveOn()) { closeSheet(); return; }
-  box.innerHTML = liveViewHTML(liveOn());
+  box.innerHTML = liveViewHTML(liveOn()); loadThumbs();
 }
 function liveBannerHTML() {
   const d = !liveOn() && liveDone();
@@ -1439,6 +1444,7 @@ function vPartida() {
     </div>
     <div class="lbl-sm">Lances desta partida</div>
     ${ev || '<p class="hint">Nenhum lance ainda.</p>'}
+    <button class="btn block cam-open-btn" style="margin-top:12px" data-act="cam-open">🎥 Filmar a partida (gols e lances em vídeo)</button>
     <div class="btn-row sec"><button class="btn" data-act="live-undo" ${m.events.length ? '' : 'disabled'}>Desfazer último</button><button class="btn primary" data-act="live-end">Encerrar partida</button></div>
     <button class="btn ghost block" style="margin-top:8px" data-act="live-swap">🔄 Trocar os times desta partida</button>
     ${liveLeadersHTML(l)}
@@ -1498,6 +1504,155 @@ function onField(l, team) {
   return [...L.lineupOf(l, team).filter(id => !out.has(id)), ...(gk && !out.has(gk) ? [gk] : [])];
 }
 
+
+// ================= VÍDEOS DOS LANCES =================
+// Modo câmera: filma a partida com o placar por cima; Gol/Lance guarda os últimos segundos e manda para o banco.
+const cam = { f: null, el: null, queue: Promise.resolve(), pending: 0 };
+function clipOverlay() {
+  const l = L.loadLive(); const m = l?.match;
+  if (!m) return { a: l ? 'Intervalo' : 'Capelota', b: '', ga: '', gb: '', clock: '' };
+  const [ga, gb] = L.score(m);
+  return { a: l.teams[m.a].name, b: l.teams[m.b].name, ga, gb, clock: `${m.n}ª partida · ${L.fmtClock(L.remaining(m))}`, colorA: TEAM_COLORS[m.a % 4], colorB: TEAM_COLORS[m.b % 4] };
+}
+function camButtons() {
+  const l = L.loadLive(); const m = l?.match;
+  const box = cam.el?.querySelector('.cam-acts'); if (!box) return;
+  const t = i => (i % 4 === 2 || i % 4 === 1) ? 'color:var(--noite)' : '';
+  box.innerHTML = m ? `
+    <button class="cam-b g" style="background:${TEAM_COLORS[m.a % 4]};${t(m.a)}" data-cam="goal" data-team="${m.a}">⚽<b>Gol</b><small>${esc(l.teams[m.a].name)}</small></button>
+    <button class="cam-b lance" data-cam="lance">🎬<b>Lance</b><small>guardar replay</small></button>
+    <button class="cam-b g" style="background:${TEAM_COLORS[m.b % 4]};${t(m.b)}" data-cam="goal" data-team="${m.b}">⚽<b>Gol</b><small>${esc(l.teams[m.b].name)}</small></button>`
+    : `<button class="cam-b lance" style="grid-column:1/-1" data-cam="lance">🎬<b>Lance</b><small>guardar replay</small></button>`;
+  const run = cam.el.querySelector('[data-cam="clock"]');
+  if (run) run.textContent = m ? (m.runningSince ? '⏸ Parar relógio' : '▶ Relógio') : '—';
+  cam.el.querySelector('.cam-q').textContent = cam.pending ? `Enviando ${cam.pending} ${cam.pending === 1 ? 'clipe' : 'clipes'}…` : '';
+}
+async function openCamera() {
+  if (!V.supported()) { toast('Este navegador não consegue filmar. Use o Safari (iPhone) ou o Chrome (Android).', true); return; }
+  if (cam.f) return;
+  const el = document.createElement('div');
+  el.className = 'cam';
+  el.innerHTML = `<video class="cam-src" playsinline muted></video><canvas class="cam-view"></canvas>
+    <div class="cam-top"><span class="live"><i></i>FILMANDO</span><span class="cam-q"></span><button class="cam-x" data-cam="close" aria-label="Fechar câmera">✕</button></div>
+    <div class="cam-bottom"><div class="cam-acts"></div>
+      <div class="cam-row"><button class="btn sm" data-cam="clock">▶ Relógio</button><button class="btn sm" data-cam="end">Encerrar partida</button></div>
+      <p class="cam-hint">Toque em Gol ou Lance logo depois do lance: o app guarda os ${Math.round(V.PRE_MS / 1000)} segundos anteriores e mais ${Math.round(V.POST_MS / 1000)}.</p></div>`;
+  document.body.appendChild(el); cam.el = el;
+  el.addEventListener('click', camClick);
+  cam.f = new V.Filmadora();
+  try { await cam.f.start(el.querySelector('.cam-src'), el.querySelector('.cam-view'), clipOverlay); }
+  catch (e) { closeCamera(); toast(e?.name === 'NotAllowedError' ? 'Permita o uso da câmera e do microfone para filmar.' : 'Não consegui abrir a câmera: ' + (e.message || e), true); return; }
+  keepAwake(true);
+  camButtons();
+  cam.tick = setInterval(camButtons, 1000);
+}
+function closeCamera() {
+  clearInterval(cam.tick);
+  cam.f?.stop(); cam.f = null;
+  cam.el?.remove(); cam.el = null;
+}
+async function camClick(ev) {
+  const b = ev.target.closest('[data-cam]'); if (!b) return;
+  const x = b.dataset.cam;
+  if (x === 'close') { if (cam.pending) toast('Os clipes que faltam continuam subindo.'); closeCamera(); return; }
+  if (x === 'clock') { actions['live-clock']?.(b); camButtons(); return; }
+  if (x === 'end') { liveEndFlow('Encerrar partida'); return; }
+  if (x === 'lance' || x === 'goal') {
+    const l = L.loadLive(); const m = l?.match;
+    const ctx = { date: l?.date || C.isoDate(now()), night: l?.id || null, n: m?.n || null, a: m ? l.teams[m.a].name : '', b: m ? l.teams[m.b].name : '', clock: m ? L.fmtClock(L.elapsed(m)) : '' };
+    b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 500);
+    try { navigator.vibrate?.(60); } catch (e) {}
+    const clipP = cam.f.mark().catch(e => { toast(e.message, true); return null; });
+    let info = { type: 'lance' };
+    if (x === 'goal') {
+      const team = +b.dataset.team;
+      const g = await liveGoal(team);
+      info = { type: 'g', team: l.teams[team].name, pid: g?.pid || null, ast: g?.ast || null };
+    }
+    const l2 = L.loadLive(); const m2 = l2?.match;
+    if (m2) { const [ga, gb] = L.score(m2); ctx.score = `${ga} × ${gb}`; }
+    else if (l2?.history?.length) { const h = l2.history[l2.history.length - 1]; ctx.score = `${h.ga} × ${h.gb}`; }
+    uploadClip(clipP, { ...ctx, ...info });
+    camButtons();
+  }
+}
+function uploadClip(clipP, meta) {
+  cam.pending++; camButtons();
+  cam.queue = cam.queue.then(async () => {
+    try {
+      const c = await clipP; if (!c) return;
+      if (c.blob.size > V.MAX_BYTES) { toast('Clipe grande demais, não foi enviado.', true); return; }
+      const b64 = await V.blobToB64(c.blob);
+      const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const r = await store.saveClip({ ...meta, id, mime: c.mime, ms: c.ms, size: c.blob.size }, b64, c.thumb);
+      toast(r === 'queued' ? 'Clipe salvo; sobe quando a internet voltar' : (meta.type === 'g' ? '⚽ Gol salvo em vídeo' : '🎬 Lance salvo em vídeo'));
+    } catch (e) { toast('Não consegui enviar o clipe: ' + (e.message || e), true); }
+    finally { cam.pending--; camButtons(); }
+  });
+}
+
+function clipTitle(c) {
+  const p = c.pid ? playerById(c.pid) : null, a = c.ast ? playerById(c.ast) : null;
+  if (c.type === 'g') return `⚽ Gol${p ? ' de ' + dn(p) : ''}${c.team ? ` (${c.team})` : ''}${a ? ` · assist. ${dn(a)}` : ''}`;
+  return `🎬 Lance${c.title ? ': ' + c.title : ''}`;
+}
+function clipCardHTML(c) {
+  return `<button class="clip-card" data-act="clip-play" data-id="${esc(c.id)}"><span class="clip-th" data-thumb="${esc(c.id)}"><i>▶</i></span>
+    <span class="clip-tx"><b>${esc(clipTitle(c))}</b><small>${c.a ? `${esc(c.a)} ${esc(c.score || '')} ${esc(c.b)}` : ''}${c.n ? ` · ${c.n}ª partida` : ''}${c.clock ? ` · ${esc(c.clock)}` : ''}</small><small>${C.fmtDate(c.date, { year: false })}${c.by ? ' · por ' + esc(c.by) : ''}</small></span></button>`;
+}
+// miniaturas sob demanda
+const thumbCache = {};
+function loadThumbs() {
+  document.querySelectorAll('[data-thumb]').forEach(async el => {
+    const id = el.dataset.thumb; if (el.dataset.done) return; el.dataset.done = '1';
+    try { const d = thumbCache[id] ?? (thumbCache[id] = await store.getClipThumb(id)); if (d) el.style.backgroundImage = `url(${d})`; } catch (e) {}
+  });
+}
+function clipsListHTML(list, empty) {
+  return list.length ? `<div class="clip-grid">${list.map(clipCardHTML).join('')}</div>` : `<div class="empty" style="padding:22px"><p>${empty}</p></div>`;
+}
+function vVideos() {
+  const all = store.clips;
+  const dates = [...new Set(all.map(c => c.date))].sort().reverse();
+  return `<div class="page-head"><div><h1>Vídeos</h1><p>Gols e lances filmados durante a pelada. Toque para assistir e compartilhar.</p></div></div>
+    ${store.isMaster ? `<button class="btn primary block" style="margin-bottom:16px" data-act="cam-open">🎥 Filmar lances ${L.loadLive()?.match ? 'da partida' : ''}</button>` : ''}
+    ${dates.length ? dates.map(d => `<section class="sec"><div class="sec-head"><h2>${C.fmtDate(d, { year: false })}</h2><span class="muted small">${all.filter(c => c.date === d).length} vídeos</span></div>${clipsListHTML(all.filter(c => c.date === d), '')}</section>`).join('') : `<div class="empty"><h3>Nenhum vídeo ainda</h3><p>Durante a pelada, a comissão filma pelo app e cada gol ou lance marcado aparece aqui.</p></div>`}`;
+}
+async function playClip(id) {
+  const c = store.clips.find(x => x.id === id); if (!c) return;
+  openSheet(`<h2 style="font-size:20px">${esc(clipTitle(c))}</h2><div class="clip-player"><p class="muted">Carregando o vídeo…</p></div>`);
+  sheetRoot.querySelector('.sheet')?.classList.add('lv-sheet');
+  try {
+    const parts = await store.getClipParts(c);
+    if (!parts.length || parts.some(p => !p)) throw new Error('vídeo incompleto');
+    const blob = V.b64ToBlob(parts, c.mime || 'video/mp4');
+    const url = URL.createObjectURL(blob);
+    const ext = (c.mime || '').includes('mp4') ? 'mp4' : 'webm';
+    const fname = `capelota-${c.date}-${c.type === 'g' ? 'gol' : 'lance'}-${c.id}.${ext}`;
+    const box = sheetRoot.querySelector('.clip-player'); if (!box) return;
+    box.innerHTML = `<video src="${url}" controls playsinline autoplay style="width:100%;border-radius:14px;background:#000"></video>
+      <p class="muted small" style="margin-top:6px">${c.a ? `${esc(c.a)} ${esc(c.score || '')} ${esc(c.b)} · ` : ''}${C.fmtDate(c.date, { year: false })}${c.by ? ' · filmado por ' + esc(c.by) : ''}</p>
+      <div class="btn-row" style="margin-top:10px">${store.isMaster || true ? `<button class="btn primary" data-clipx="share">Compartilhar</button>` : ''}<a class="btn" href="${url}" download="${fname}">Baixar</a></div>
+      ${store.isMaster ? `<div class="btn-row" style="margin-top:8px"><button class="btn sm" data-clipx="title">Dar nome ao lance</button><button class="btn sm danger" data-clipx="del">Apagar vídeo</button></div>` : ''}`;
+    box.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-clipx]'); if (!b) return;
+      const x = b.dataset.clipx;
+      if (x === 'share') {
+        const file = new File([blob], fname, { type: blob.type });
+        try { if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: clipTitle(c) }); else { const a = document.createElement('a'); a.href = url; a.download = fname; a.click(); } } catch (e) {}
+      }
+      if (x === 'del') { if (await confirmSheet('Apagar vídeo?', 'O vídeo some para todo mundo.', 'Apagar')) { await store.deleteClip(c); toast('Vídeo apagado'); } }
+      if (x === 'title') {
+        openSheet(`<h2>Nome do lance</h2><div class="field"><input class="input" id="clipT" maxlength="40" value="${esc(c.title || '')}" placeholder="Ex.: Defesaça do Sandro"></div><button class="btn primary block" id="clipOk">Salvar</button>`, s => {
+          s.querySelector('#clipOk').onclick = async () => { await store.updateClip(c, { title: s.querySelector('#clipT').value.trim() }); closeSheet(); toast('Nome salvo'); };
+        });
+      }
+    });
+  } catch (e) {
+    const box = sheetRoot.querySelector('.clip-player'); if (box) box.innerHTML = `<p class="muted">Não consegui carregar o vídeo (${esc(e.message || e)}).</p>`;
+  }
+}
+
 async function liveGoal(team) {
   const l = L.loadLive(); if (!l?.match) return;
   const ids = onField(l, team);
@@ -1508,6 +1663,7 @@ async function liveGoal(team) {
   const l2 = L.loadLive(); if (!l2?.match) return;
   L.addEvent(l2, { type: 'g', team, pid, ast: ast || null });
   L.saveLive(l2);
+  const res = { pid, ast: ast || null };
   const [ga, gb] = L.score(l2.match);
   render();
   if (ga >= L.GOALS_TO_WIN || gb >= L.GOALS_TO_WIN) {
@@ -1516,6 +1672,7 @@ async function liveGoal(team) {
     beep();
     liveEndFlow(`${l2.teams[ga > gb ? l2.match.a : l2.match.b].name} fez 2 gols`);
   }
+  return res;
 }
 
 async function liveCard(kind) {
@@ -1999,7 +2156,7 @@ function vAjustes() {
         : isIOS ? `<p>No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</p>`
         : `<p>No Chrome, abra o menu ⋮ e toque em "Instalar app" ou "Adicionar à tela inicial".</p>`}
     </div>`}
-    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 63.</p>`;
+    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 64.</p>`;
 }
 
 // ================= EDITOR DE RODADA =================
@@ -2143,6 +2300,7 @@ function refreshPlayer(pid) {
 // ================= FOLHAS (bottom sheets) =================
 function openSheet(html, onMount) {
   sheetRoot.innerHTML = `<div class="sheet-bg" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><button class="sheet-x" aria-label="Fechar" data-act="sheet-close">✕</button>${html}</div>`;
+  setTimeout(loadThumbs, 0);
   sheetRoot.hidden = false;
   document.body.style.overflow = 'hidden';
   if (onMount) onMount($('.sheet', sheetRoot));
@@ -3272,6 +3430,8 @@ const actions = {
   'live-card': el => liveCard(el.dataset.c),
   'live-undo': () => { const l = L.loadLive(); if (!l?.match) return; const e = L.undo(l); L.saveLive(l); render(); if (e) toast('Último lance desfeito'); },
   'live-end': () => liveEndFlow('Encerrar partida'),
+  'cam-open': () => openCamera(),
+  'clip-play': el => playClip(el.dataset.id),
   'live-gk': el => liveGk(el.dataset.side),
   'live-view': () => openLiveViewer(),
   'sheet-close-go': el => { closeSheet(); location.hash = el.getAttribute('href') || '#/partida'; },
