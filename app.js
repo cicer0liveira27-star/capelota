@@ -224,6 +224,7 @@ function render() {
   // guarda a rolagem lateral das fileiras de abas/filtros para não voltar ao começo a cada toque
   const sameRoute = state.lastRendered === location.hash;
   const sx = sameRoute ? [...view.querySelectorAll('.chips, .seg')].map(e => e.scrollLeft) : [];
+  view.classList.toggle('troca', !sameRoute);   // cartões só nascem ao trocar de tela, não a cada atualização do banco
   view.innerHTML = fn(r.arg);
   setTimeout(loadThumbs, 0);
   state.lastRendered = location.hash;
@@ -494,10 +495,10 @@ function vInicio() {
     ${periodBar('dash')}
     ${store.isMaster && per.type === 'month' ? `<button class="btn sm block" style="margin:-6px 0 14px" data-act="edit-month" data-y="${per.y}" data-m="${per.m}">${I.edit}Editar estatísticas de ${C.MONTHS[per.m - 1].toLowerCase()}</button>` : ''}
     <div class="kpis">
-      <div class="kpi"><b>${nR}</b><span>${nR === 1 ? 'Rodada' : 'Rodadas'}</span></div>
-      <div class="kpi"><b>${sum('g')}</b><span>Gols</span></div>
-      <div class="kpi"><b>${sum('a')}</b><span>Assist.</span></div>
-      <div class="kpi"><b>${presAvg}</b><span>${per.type === 'round' ? 'Presentes' : 'Média pres.'}</span></div>
+      <div class="kpi"><span>Gols</span><b>${sum('g')}</b>${nR > 1 ? `<small>${(sum('g') / nR).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} por rodada</small>` : ''}</div>
+      <div class="kpi"><span>${nR === 1 ? 'Rodada' : 'Rodadas'}</span><b>${nR}</b></div>
+      <div class="kpi"><span>Assistências</span><b>${sum('a')}</b></div>
+      <div class="kpi"><span>${per.type === 'round' ? 'Presentes' : 'Média de presentes'}</span><b>${presAvg}</b></div>
     </div>
     <section class="sec">${hl || `<div class="empty"><p>Nenhuma rodada lançada ainda.</p></div>`}</section>
     ${bottom}
@@ -2530,31 +2531,36 @@ function editMonthSheet(y, m) {
 }
 
 function loginSheet() {
-  openSheet(`<h2>Entrar como master</h2>
-    <form id="loginForm" autocomplete="on">
-      <div class="field"><label for="lgCpf">CPF</label><input class="input" id="lgCpf" name="username" inputmode="numeric" autocomplete="username" placeholder="000.000.000-00" maxlength="14" required autofocus></div>
+  // Entrada da comissão: a logo em 3D e o botão que vira o painel (entrada3d.js)
+  closeSheet();
+  const s = document.createElement('entrada-3d');
+  for (const [k, v] of Object.entries({ fixa: '', logo: 'icons/logo-512.png', nome: 'Cape', destaque: 'lota', faixa: 'Terças, 19h', frase: 'Rodada, sorteio, caixa e atletas na mão da comissão.', botao: 'Entrar como master' })) s.setAttribute(k, v);
+  s.innerHTML = `<button type="button" slot="topo" class="btn sm" id="lgSair">Fechar</button>
+    <form id="loginForm" autocomplete="on"><h2>Entrar como master</h2>
+      <div class="field"><label for="lgCpf">CPF</label><input class="input" id="lgCpf" name="username" inputmode="numeric" autocomplete="username" placeholder="000.000.000-00" maxlength="14" required></div>
       <div class="field"><label for="lgPass">Senha</label><input class="input" id="lgPass" name="password" type="password" autocomplete="current-password" required></div>
-      <p class="warn" id="lgErr" hidden></p>
+      <p class="warn" id="lgErr" role="alert" hidden></p>
       <button class="btn primary block" type="submit" id="lgBtn">Entrar</button>
-    </form>`, s => {
-    const cpf = $('#lgCpf', s);
-    cpf.addEventListener('input', () => {
-      const d = onlyDigits(cpf.value).slice(0, 11);
-      cpf.value = d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
-    });
-    $('#loginForm', s).addEventListener('submit', async ev => {
-      ev.preventDefault();
-      const btn = $('#lgBtn', s), err = $('#lgErr', s);
-      btn.disabled = true; btn.textContent = 'Entrando…'; err.hidden = true;
-      try {
-        await store.login(cpf.value, $('#lgPass', s).value);
-        closeSheet();
-        if (store.mode === 'cloud' && !store.user?.name) nameSheet();
-        else toast(`Bem-vindo, ${store.user?.name || 'master'}!`);
-      } catch (e) {
-        err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Entrar';
-      }
-    });
+    </form>`;
+  const sair = () => { s.remove(); document.body.style.overflow = ''; removeEventListener('hashchange', sair); };
+  document.body.append(s); document.body.style.overflow = 'hidden'; addEventListener('hashchange', sair);
+  $('#lgSair', s).addEventListener('click', sair);
+  const cpf = $('#lgCpf', s);
+  cpf.addEventListener('input', () => {
+    const d = onlyDigits(cpf.value).slice(0, 11);
+    cpf.value = d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
+  });
+  $('#loginForm', s).addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const btn = $('#lgBtn', s), err = $('#lgErr', s);
+    btn.disabled = true; btn.textContent = 'Entrando…'; err.hidden = true; s.setAttribute('fase', 'entrando');
+    try {
+      await store.login(cpf.value, $('#lgPass', s).value);
+      s.setAttribute('ola', store.user?.name ? `Bem-vindo, ${store.user.name}!` : 'Bem-vindo, master!'); s.setAttribute('fase', 'feito');
+      setTimeout(() => { sair(); if (store.mode === 'cloud' && !store.user?.name) nameSheet(); }, 1500);
+    } catch (e) {
+      s.setAttribute('fase', 'solta'); err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Entrar';
+    }
   });
 }
 
