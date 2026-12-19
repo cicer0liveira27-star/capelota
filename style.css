@@ -203,6 +203,9 @@ p { margin: 0; }
 }
 @keyframes cartao-nasce { from { opacity: 0; transform: perspective(900px) translateY(30px) rotateX(-20deg) scale(.96); } }
 
+/* atalho da comissão no topo (só para quem não entrou) */
+.master-chip.entrar { min-height: 40px; padding: 4px 14px; font-size: 14px; }
+@media (max-width: 350px) { .master-chip.entrar { padding: 4px 9px; font-size: 13px; } .brand span { font-size: 21px; } }
 /* entrada da comissão */
 entrada-3d { --e-cor: var(--sombrero); --e-destaque: var(--sombrero-claro); --e-fundo: var(--noite); --e-luz2: color-mix(in srgb, var(--faixa) 45%, transparent); --e-folha: var(--vest); --e-folha-texto: var(--texto); --e-fonte: var(--fd); }
 entrada-3d form { font-family: var(--fb); } entrada-3d h2 { margin: 0 0 18px; font-family: var(--fd); font-size: 34px; font-weight: 900; line-height: 1; } entrada-3d .input { min-height: 52px; } entrada-3d .btn.block { min-height: 54px; margin-top: 8px; }

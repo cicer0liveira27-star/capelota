@@ -212,6 +212,8 @@ function render() {
   $$('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   const chip = $('#masterChip');
   chip.hidden = !store.isMaster;
+  $('#entrarChip').hidden = store.isMaster || !store.authReady;
+  if (store.isMaster && store.user?.name) window.abertura?.master(store.user.name);
   chip.textContent = store.isMaster ? `Master${store.user?.name ? ': ' + store.user.name : ''}` : '';
 
   if (!store.ready) {
