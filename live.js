@@ -3,7 +3,10 @@
 //  - a comissão escolhe livremente quais times jogam cada partida (o app só sugere: quem vence fica)
 //  - antes do primeiro jogo de cada time, confirma-se se o time está completo; se faltar alguém,
 //    entra um jogador de um time que está de fora, e gols/assistências contam para quem fez
-//  - cartão azul: 2 minutos fora; amarelo: continua; vermelho: fora até o fim da partida (volta no outro jogo)
+//  - cartão azul: 2 minutos fora; amarelo: continua; vermelho: fora até o fim da partida
+//  - expulso (vermelho) desfalca o time nos 2 primeiros minutos da partida seguinte desse time
+//  - quem está fora por 2 minutos (azul ou expulsão do jogo anterior) volta na hora se o time dele levar gol
+//  - torneio: fase de grupos (todos contra todos), os 4 primeiros vão para a semifinal (1º×4º, 2º×3º) e final
 //  - goleiros ficam soltos: a cada partida escolhe-se quem está no gol de cada time
 // O estado fica no aparelho do master que está contando e é publicado no banco para todo mundo acompanhar.
 import * as C from './calc.js';
@@ -53,9 +56,10 @@ export function saveLive(l) {
 // teams: [{ name, ids }]; gks: ids dos goleiros soltos
 export function newNight(teams, date, gks = [], opts = {}) {
   const l = {
+    ...(opts.tour ? { tour: { order: opts.tour.order === 'hora' ? 'hora' : 'fixa', gkL: opts.tour.gkL || null, gkR: opts.tour.gkR || null } } : {}),
     id: 'n-' + Date.now().toString(36),
     test: !!opts.test,
-    date, teams: teams.map((t, i) => ({ name: t.name || ['Time A', 'Time B', 'Time C', 'Time D'][i], ids: [...t.ids], cap: t.cap && t.ids.includes(t.cap) ? t.cap : null })),
+    date, teams: teams.map((t, i) => ({ name: t.name || ['Time A', 'Time B', 'Time C', 'Time D', 'Time E', 'Time F'][i], ids: [...t.ids], cap: t.cap && t.ids.includes(t.cap) ? t.cap : null })),
     gks: [...gks],
     queue: teams.map((_, i) => i), // ordem sugerida
     match: null,
@@ -66,7 +70,7 @@ export function newNight(teams, date, gks = [], opts = {}) {
 }
 
 export function newMatch(a, b, n, gkA = null, gkB = null, lineups = {}) {
-  return { n, a, b, gkA, gkB, lineups, elapsed: 0, runningSince: null, events: [], ended: false };
+  return { n, a, b, gkA, gkB, lineups, elapsed: 0, runningSince: null, events: [], carry: [], ended: false };
 }
 
 // Escalação padrão de um time: o elenco menos quem está marcado como ausente
@@ -84,13 +88,27 @@ export function score(m) {
   return [a, b];
 }
 
-// Quem está fora agora: azul (2 min) e vermelho (até o fim da partida)
+// Quem está fora agora:
+//  - vermelho: até o fim da partida
+//  - azul: 2 minutos
+//  - 'c': expulso no jogo anterior, cumprindo 2 minutos no começo deste
+// Azul e 'c' voltam antes se o time deles levar gol (um atleta volta a cada gol sofrido, o mais antigo primeiro).
+export function suspensions(m) {
+  const list = [];
+  (m.carry || []).forEach(c => list.push({ pid: c.pid, team: c.team, kind: 'c', at: 0 }));
+  m.events.forEach(e => { if (e.type === 'b') list.push({ pid: e.pid, team: e.team, kind: 'b', at: e.at || 0 }); });
+  list.sort((x, y) => x.at - y.at);
+  m.events.filter(e => e.type === 'g').forEach(g => {
+    const at = g.at || 0;
+    const s = list.find(x => !x.back && x.team !== g.team && x.at <= at && at - x.at < BLUE_MS);
+    if (s) s.back = at;
+  });
+  return list;
+}
 export function suspended(m) {
   const now = elapsed(m), out = [];
-  m.events.forEach(e => {
-    if (e.type === 'r') out.push({ pid: e.pid, team: e.team, kind: 'r', left: null });
-    if (e.type === 'b' && now - (e.at || 0) < BLUE_MS) out.push({ pid: e.pid, team: e.team, kind: 'b', left: BLUE_MS - (now - (e.at || 0)) });
-  });
+  m.events.forEach(e => { if (e.type === 'r') out.push({ pid: e.pid, team: e.team, kind: 'r', left: null }); });
+  suspensions(m).forEach(x => { if (x.back == null && now - x.at < BLUE_MS) out.push({ pid: x.pid, team: x.team, kind: x.kind, left: BLUE_MS - (now - x.at) }); });
   return out;
 }
 
@@ -114,11 +132,18 @@ export function playedCount(l) {
 
 // Fecha a partida. Vitória: vencedor fica, perdedor vai para o fim da fila.
 // Empate: os dois saem e voltam para a fila, primeiro quem jogou menos.
-export function endMatch(l) {
+export function endMatch(l, opts = {}) {
   const m = l.match; pause(l);
   const [ga, gb] = score(m);
   const winner = ga > gb ? m.a : gb > ga ? m.b : null;
-  l.history.push({ n: m.n, a: m.a, b: m.b, ga, gb, winner, gkA: m.gkA || null, gkB: m.gkB || null, lineups: { [m.a]: lineupOf(l, m.a), [m.b]: lineupOf(l, m.b) }, events: m.events, time: elapsed(m) });
+  const h = { n: m.n, a: m.a, b: m.b, ga, gb, winner, gkA: m.gkA || null, gkB: m.gkB || null, lineups: { [m.a]: lineupOf(l, m.a), [m.b]: lineupOf(l, m.b) }, events: m.events, time: elapsed(m) };
+  if (m.stage) h.stage = m.stage;
+  if (winner == null && opts.pen != null && (opts.pen === m.a || opts.pen === m.b)) h.pen = opts.pen;
+  if (m.carry?.length) h.carry = m.carry;
+  l.history.push(h);
+  // expulso: desfalca o time nos 2 primeiros minutos da próxima partida dele
+  l.carry = (l.carry || []).filter(c => c.team !== m.a && c.team !== m.b);
+  m.events.filter(e => e.type === 'r' && e.pid).forEach(e => l.carry.push({ pid: e.pid, team: e.team }));
   // fila só para sugerir o próximo jogo: quem jogou vai para o fim (o vencedor fica)
   const out = winner != null ? [winner === m.a ? m.b : m.a] : [m.a, m.b];
   l.queue = l.queue.filter(i => !out.includes(i) && i !== winner).concat(out);
@@ -130,6 +155,7 @@ export function endMatch(l) {
 
 // Sugestão do próximo confronto (a comissão pode trocar à vontade): [time A, time B]
 export function nextPair(l) {
+  if (l.tour) { const t = tourInfo(l); return t.next?.pair ? [...t.next.pair] : [null, null]; }
   if (!l.history.length) return [0, 1];
   const waiting = l.queue.filter(i => i !== l.stay);
   if (l.stay != null) return [l.stay, waiting[0]];
@@ -150,9 +176,76 @@ export function startMatch(l, a, b) {
   if (!gkA) gkA = free.shift() || null;
   if (!gkB) gkB = free.shift() || null;
   if (gkA && gkA === gkB) gkB = free.shift() || null;
+  // torneio com goleiro fixo por lado: o da esquerda pega o time A da partida, o da direita o time B
+  if (l.tour?.gkL || l.tour?.gkR) { gkA = l.tour.gkL || gkA; gkB = l.tour.gkR || gkB; }
   l.match = newMatch(a, b, l.history.length + 1, gkA, gkB, { [a]: defaultLineup(l, a), [b]: defaultLineup(l, b) });
+  // expulsos do jogo anterior desses times começam fora por 2 minutos
+  l.match.carry = (l.carry || []).filter(c => c.team === a || c.team === b);
+  l.carry = (l.carry || []).filter(c => c.team !== a && c.team !== b);
+  if (l.tour) l.match.stage = tourInfo(l).next?.stage || null;
   l.stay = null;
   return l.match;
+}
+
+// ================= TORNEIO =================
+// Ordem pronta dos jogos da fase de grupos. Para 5 times é a tabela da Capelota
+// (cada time descansa entre um jogo e outro); para outros números, rodízio de todos contra todos.
+const ORDER5 = [[0, 1], [2, 3], [4, 0], [1, 2], [3, 4], [0, 2], [4, 1], [3, 0], [2, 4], [1, 3]];
+export function groupOrder(n) {
+  if (n === 5) return ORDER5.map(p => [...p]);
+  const ids = Array.from({ length: n }, (_, i) => i); if (n % 2) ids.push(null);
+  const out = [], k = ids.length;
+  for (let r = 0; r < k - 1; r++) {
+    for (let i = 0; i < k / 2; i++) { const a = ids[i], b = ids[k - 1 - i]; if (a != null && b != null) out.push(r % 2 ? [b, a] : [a, b]); }
+    ids.splice(1, 0, ids.pop());
+  }
+  return out;
+}
+const samePair = (h, a, b) => (h.a === a && h.b === b) || (h.a === b && h.b === a);
+// Vencedor de uma partida (no mata-mata, empate vai para os pênaltis)
+export const winnerOf = h => h.winner != null ? h.winner : (h.pen ?? null);
+export const STAGE_NAME = { g: 'Fase de grupos', s1: 'Semifinal 1', s2: 'Semifinal 2', f: 'Final' };
+
+// Situação do torneio: tabela dos grupos, chaveamento e qual é o próximo jogo
+export function tourInfo(l) {
+  if (!l?.tour) return null;
+  const n = l.teams.length;
+  const G = l.history.filter(h => h.stage === 'g');
+  const totalG = n * (n - 1) / 2;
+  const groupDone = G.length >= totalG;
+  const table = standings({ teams: l.teams, history: G });
+  const hasSemis = n >= 4;
+  const S1 = l.history.find(h => h.stage === 's1'), S2 = l.history.find(h => h.stage === 's2'), F = l.history.find(h => h.stage === 'f');
+  const top = table.map(t => t.i);
+  const semis = groupDone && hasSemis ? [[top[0], top[3]], [top[1], top[2]]] : null;
+  let final = null;
+  if (hasSemis) { if (S1 && S2 && winnerOf(S1) != null && winnerOf(S2) != null) final = [winnerOf(S1), winnerOf(S2)]; }
+  else if (groupDone) final = [top[0], top[1]];
+  const champion = F ? winnerOf(F) : null;
+  const left = groupDone ? [] : (l.tour.order === 'fixa' ? groupOrder(n) : allPairs(n)).filter(([a, b]) => !G.some(h => samePair(h, a, b)));
+  let next = null;
+  if (!groupDone) next = { stage: 'g', pair: l.tour.order === 'fixa' ? left[0] : suggestGroupPair(l, left), left };
+  else if (hasSemis && !S1) next = { stage: 's1', pair: semis[0] };
+  else if (hasSemis && !S2) next = { stage: 's2', pair: semis[1] };
+  else if (!F && final) next = { stage: 'f', pair: final };
+  const out = groupDone ? (hasSemis ? top.slice(4) : top.slice(2)) : [];
+  return { n, G, totalG, groupDone, table, semis, final, champion, S1, S2, F, next, out, hasSemis };
+}
+function allPairs(n) { const o = []; for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) o.push([a, b]); return o; }
+// Ordem na hora: sugere o confronto entre os times que jogaram menos, evitando quem acabou de jogar
+function suggestGroupPair(l, left) {
+  if (!left.length) return null;
+  const pc = playedCount({ teams: l.teams, history: l.history.filter(h => h.stage === 'g') });
+  const last = l.history[l.history.length - 1];
+  const tired = t => last && (last.a === t || last.b === t) ? 10 : 0;
+  return left.slice().sort((x, y) => (pc[x[0]] + pc[x[1]] + tired(x[0]) + tired(x[1])) - (pc[y[0]] + pc[y[1]] + tired(y[0]) + tired(y[1])))[0];
+}
+// O confronto escolhido vale para esta fase? Devolve o motivo quando não vale.
+export function tourCheck(l, a, b) {
+  const t = tourInfo(l); if (!t?.next) return null; // torneio acabou: amistosos liberados
+  if (t.next.stage === 'g') return t.G.some(h => samePair(h, a, b)) ? 'Esses dois já se enfrentaram na fase de grupos.' : null;
+  const [x, y] = t.next.pair;
+  return samePair({ a, b }, x, y) ? null : `Na ${STAGE_NAME[t.next.stage].toLowerCase()} jogam os times certos do chaveamento.`;
 }
 // Troca os times da partida em andamento (alguém tocou no time errado). Gols e cartões seguem o lado.
 export function changeMatchTeams(l, na, nb) {
@@ -199,9 +292,11 @@ export function nightEntries(l, posOf) {
       if (e.type === 'b' && e.pid) inc(e.pid, 'b');
     });
   });
-  // título: primeiro da classificação (pontos, saldo, gols feitos)
+  // título: no torneio, o campeão da final; nas noites normais, o primeiro da classificação
+  const T = l.tour ? tourInfo(l) : null;
+  if (T && T.champion != null) l.teams[T.champion].ids.forEach(pid => { if (posOf(pid) !== 'G' && E[pid]) inc(pid, 't'); });
   const st = standings(l), top = st[0];
-  if (top && top.pts > 0) st.filter(t => t.pts === top.pts && t.sg === top.sg && t.gf === top.gf).forEach(t => l.teams[t.i].ids.forEach(pid => { if (posOf(pid) !== 'G' && E[pid]) inc(pid, 't'); }));
+  if (!T && top && top.pts > 0) st.filter(t => t.pts === top.pts && t.sg === top.sg && t.gf === top.gf).forEach(t => l.teams[t.i].ids.forEach(pid => { if (posOf(pid) !== 'G' && E[pid]) inc(pid, 't'); }));
   // limpa zeros (menos gols sofridos de goleiro que jogou)
   Object.values(E).forEach(e => Object.keys(e).forEach(k => { if (!e[k] && !(k === 'gc' && e.mj)) delete e[k]; }));
   Object.values(E).forEach(e => { e.p = 1; });

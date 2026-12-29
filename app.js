@@ -43,8 +43,10 @@ const STAT_L = [
 const STAT_G = [
   { k: 'best', l: 'Melhor goleiro' }, { k: 'gc', l: 'Gols sofridos' }, { k: 'cs', l: 'Sem sofrer gol' }, { k: 'mj', l: 'Partidas no gol' }, { k: 'pts', l: 'Pontos' }, { k: 'p', l: 'Presenças' }, { k: 'g', l: 'Gols' }, { k: 'a', l: 'Assistências' }
 ];
-const TEAM_COLORS = ['#d63050', '#8fb3d9', '#f2ece0', '#3c8ea6'];
-const TEAM_NAMES = ['Time A', 'Time B', 'Time C', 'Time D'];
+const TEAM_COLORS = ['#d63050', '#8fb3d9', '#f2ece0', '#3c8ea6', '#6cc070'];
+const TEAM_NAMES = ['Time A', 'Time B', 'Time C', 'Time D', 'Time E'];
+// times de cor clara usam texto escuro
+const lightTeam = i => [1, 2, 4].includes(i % TEAM_COLORS.length);
 const TEAM_EMOJI = ['🔴', '🔵', '⚪', '🟢'];
 
 function statVal(t, k) {
@@ -554,7 +556,7 @@ function roundSheet(r) {
     let html = r.teams.map((t, i) => {
       const rows = present.filter(([pid]) => (t.ids || []).includes(pid)).sort(sortFn);
       if (!rows.length) return '';
-      return `<div class="group-title" style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${TEAM_COLORS[i % 4]}"></span>${esc(t.name || TEAM_NAMES[i])}</div><div class="sheet-table">${rows.map(x => rowFor(x, t)).join('')}</div>`;
+      return `<div class="group-title" style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${TEAM_COLORS[i % TEAM_COLORS.length]}"></span>${esc(t.name || TEAM_NAMES[i])}</div><div class="sheet-table">${rows.map(x => rowFor(x, t)).join('')}</div>`;
     }).join('');
     const rest = present.filter(([pid]) => !inTeam.has(pid)).sort(sortFn);
     if (rest.length) html += `<div class="group-title">Fora dos times</div><div class="sheet-table">${rest.map(x => rowFor(x)).join('')}</div>`;
@@ -809,7 +811,7 @@ function publishedTeams(compact) {
   if (!pub || !pub.teams?.length) return '';
   const when = pub.date ? C.fmtDate(pub.date, { year: false }) : '';
   return `<div class="teams">${pub.teams.map((t, i) => `
-      <div class="team"><div class="team-h"><span class="dot" style="background:${TEAM_COLORS[i % 4]}"></span><h3>${esc(t.name || TEAM_NAMES[i])}</h3><span class="str">${t.ids.length} atletas</span></div>
+      <div class="team"><div class="team-h"><span class="dot" style="background:${TEAM_COLORS[i % TEAM_COLORS.length]}"></span><h3>${esc(t.name || TEAM_NAMES[i])}</h3><span class="str">${t.ids.length} atletas</span></div>
         <ul>${t.ids.map(id => { const p = playerById(id); return `<li>${avatar(p, 's')}<span class="li-nm">${esc(dn(p))}${flag(p)}</span>${capBadge(t, id)}${p?.pos === 'G' ? '<span class="gk">GOL</span>' : ''}</li>`; }).join('')}</ul></div>`).join('')}</div>
     ${(pub.gks || []).length ? `<div class="gk-loose"><span class="lab">🧤 Goleiros</span>${pub.gks.map(id => { const p = playerById(id); return `<span class="gk-chip">${avatar(p, 's')}${esc(dn(p))}</span>`; }).join('')}</div>` : ''}
     ${compact ? '' : `<p class="hint" style="margin-top:10px">Sorteio de ${when}${pub.by ? `, publicado por ${esc(pub.by)}` : ''}.</p>`}`;
@@ -901,7 +903,7 @@ function vSorteio() {
 
     <section class="sec">
       <div class="field"><span class="lab">Quantos times</span>
-        <div class="seg">${[2, 3, 4].map(n => `<button class="${d.n === n ? 'on' : ''}" data-act="draw-n" data-n="${n}">${n} times</button>`).join('')}</div></div>
+        <div class="seg">${[2, 3, 4, 5].map(n => `<button class="${d.n === n ? 'on' : ''}" data-act="draw-n" data-n="${n}">${n} times</button>`).join('')}</div></div>
       <div class="field"><span class="lab">Como sortear</span>
         <div class="seg">
           <button class="${d.mode === 'equilibrado' ? 'on' : ''}" data-act="draw-mode" data-m="equilibrado">Equilibrado</button>
@@ -1271,7 +1273,7 @@ function pricesSheet() {
 
 // ================= PARTIDA AO VIVO =================
 const tName = (l, i) => esc(l.teams[i]?.name || TEAM_NAMES[i]);
-const tDot = i => `<span class="dot" style="background:${TEAM_COLORS[i % 4]}"></span>`;
+const tDot = i => `<span class="dot" style="background:${TEAM_COLORS[i % TEAM_COLORS.length]}"></span>`;
 let liveTimer = null;
 let wakeLock = null;
 async function keepAwake(on) {
@@ -1283,11 +1285,13 @@ async function keepAwake(on) {
 
 // ---------- placar compartilhado (comissão e torcida) ----------
 function liveEvIcon(t) { return t === 'g' ? '⚽' : t === 'y' ? '<span class="card-y"></span>' : t === 'b' ? '<span class="card-b"></span>' : '<span class="card-r"></span>'; }
+const SUSP_TXT = { b: '2 min', c: 'expulso no jogo anterior' };
 function gkName(id) { const p = id ? playerById(id) : null; return p ? esc(dn(p)) : '—'; }
 function liveSuspHTML(m) {
   const out = L.suspended(m);
   if (!out.length) return '';
-  return `<div class="lv-susp">${out.map(x => `<span class="${x.kind}">${liveEvIcon(x.kind)} ${esc(dn(playerById(x.pid)))} ${x.kind === 'b' ? `<b class="lv-susp-t" data-left="${Math.round(x.left)}">${L.fmtClock(x.left)}</b>` : '<b>fora da partida</b>'}</span>`).join('')}</div>`;
+  return `<div class="lv-susp">${out.map(x => `<span class="${x.kind === 'c' ? 'b' : x.kind}">${liveEvIcon(x.kind === 'c' ? 'r' : x.kind)} ${esc(dn(playerById(x.pid)))} ${x.kind !== 'r' ? `<small>${SUSP_TXT[x.kind]}</small> <b class="lv-susp-t" data-left="${Math.round(x.left)}">${L.fmtClock(x.left)}</b>` : '<b>fora da partida</b>'}</span>`).join('')}</div>
+    ${out.some(x => x.kind !== 'r') ? '<p class="hint" style="text-align:center;margin:-4px 0 8px">Se o time desfalcado levar gol, quem está fora volta na hora.</p>' : ''}`;
 }
 function liveEventsHTML(l, m) {
   return m.events.slice().reverse().map(e => {
@@ -1296,7 +1300,42 @@ function liveEventsHTML(l, m) {
     return `<div class="ev"><span class="m">${min}'</span>${liveEvIcon(e.type)}<b>${esc(dn(p))}</b>${e.type === 'g' ? `<span style="color:var(--t2)">${as ? 'assist. ' + esc(dn(as)) : 'sem assist.'}</span>` : e.type === 'b' ? '<span style="color:var(--t2)">2 min fora</span>' : ''}<span class="x">${tName(l, e.team)}</span></div>`;
   }).join('');
 }
+// ---------- torneio: tabela dos grupos, jogos e chaveamento ----------
+const isTour = l => !!(l?.tour || (l?.history || []).some(h => h.stage));
+const asTour = l => l.tour ? l : { ...l, tour: { order: 'fixa' } };
+function tourHTML(l0, opts = {}) {
+  const l = asTour(l0), T = L.tourInfo(l);
+  const pen = h => h.pen != null ? ` <small>(${tName(l, h.pen)} nos pênaltis)</small>` : '';
+  const row = (t, k) => `<tr class="${T.groupDone ? (k < (T.hasSemis ? 4 : 2) ? 'lead' : 'out') : ''}"><td class="t"><span class="pos">${k + 1}</span>${tDot(t.i)}${tName(l, t.i)}</td><td>${t.j}</td><td class="pts">${t.pts}</td><td>${t.v}</td><td>${t.e}</td><td>${t.d}</td><td>${t.gf}</td><td>${t.gs}</td><td class="${t.sg > 0 ? 'pos-sg' : t.sg < 0 ? 'neg-sg' : ''}">${t.sg > 0 ? '+' : ''}${t.sg}</td></tr>`;
+  const table = `<div class="lbl-sm">Fase de grupos · ${T.G.length} de ${T.totalG} jogos</div>
+    <table class="lv-class tour"><thead><tr><th class="t">Time</th><th>J</th><th>P</th><th>V</th><th>E</th><th>D</th><th>GF</th><th>GS</th><th>SG</th></tr></thead><tbody>${T.table.map(row).join('')}</tbody></table>
+    <p class="hint" style="margin-top:6px">${T.hasSemis ? 'Os 4 primeiros vão para a semifinal: 1º × 4º e 2º × 3º.' : 'Os 2 primeiros fazem a final.'} Desempate: pontos, saldo, gols feitos.</p>`;
+  // jogos da fase de grupos na ordem
+  const order = l.tour.order === 'fixa' ? L.groupOrder(T.n) : null;
+  const gList = order && opts.games !== false ? `<details class="tour-games" ${T.groupDone ? '' : 'open'}><summary class="lbl-sm">Jogos da fase de grupos</summary><div class="tour-list">${order.map(([a, b], k) => {
+      const h = T.G.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+      const nx = T.next?.stage === 'g' && T.next.pair && ((T.next.pair[0] === a && T.next.pair[1] === b) || (T.next.pair[0] === b && T.next.pair[1] === a));
+      const sc = h ? (h.a === a ? `${h.ga} × ${h.gb}` : `${h.gb} × ${h.ga}`) : '×';
+      return `<div class="tg ${h ? 'done' : ''} ${nx ? 'next' : ''}"><span class="n">${k + 1}</span>${tDot(a)}<span class="tt">${tName(l, a)}</span><b>${sc}</b><span class="tt r">${tName(l, b)}</span>${tDot(b)}${nx ? '<em>próximo</em>' : ''}</div>`;
+    }).join('')}</div></details>` : '';
+  // chaveamento
+  const ko = (label, pair, h) => {
+    const nm = i => i == null ? '<span class="muted">a definir</span>' : `${tDot(i)}${tName(l, i)}`;
+    const a = h ? h.a : pair?.[0], b = h ? h.b : pair?.[1];
+    const w = h ? L.winnerOf(h) : null;
+    return `<div class="ko ${h ? 'done' : ''} ${T.next?.stage && label === L.STAGE_NAME[T.next.stage] ? 'next' : ''}"><div class="ko-l">${label}</div>
+      <div class="ko-t ${w === a && h ? 'win' : ''}">${nm(a)}<b>${h ? h.ga : ''}</b></div><div class="ko-t ${w === b && h ? 'win' : ''}">${nm(b)}<b>${h ? h.gb : ''}</b></div>${h ? pen(h) : ''}</div>`;
+  };
+  const seed = k => T.groupDone ? T.table[k]?.i : null;
+  const bracket = `<div class="lbl-sm" style="margin-top:14px">Mata-mata</div><div class="ko-grid">
+    ${T.hasSemis ? ko(L.STAGE_NAME.s1, T.semis?.[0] || [seed(0), seed(3)], T.S1) + ko(L.STAGE_NAME.s2, T.semis?.[1] || [seed(1), seed(2)], T.S2) : ''}
+    ${ko(L.STAGE_NAME.f, T.final, T.F)}</div>
+    ${T.champion != null ? `<div class="champ">🏆 <span>Campeão</span><b>${tDot(T.champion)}${tName(l, T.champion)}</b></div>` : ''}
+    ${T.out.length ? `<p class="hint">Fora do mata-mata: ${T.out.map(i => tName(l, i)).join(', ')}.</p>` : ''}`;
+  return `<div class="tour-box">${table}${gList}${bracket}</div>`;
+}
 function liveTableHTML(l) {
+  if (isTour(l)) return tourHTML(l);
   const st = L.standings(l);
   return `<table class="lv-class"><thead><tr><th class="t">Time</th><th title="Jogos">J</th><th title="Pontos">P</th><th title="Vitórias">V</th><th title="Empates">E</th><th title="Derrotas">D</th><th title="Gols feitos">GF</th><th title="Gols sofridos">GS</th><th title="Saldo de gols">SG</th></tr></thead>
     <tbody>${st.map((t, k) => `<tr class="${k === 0 && t.pts > 0 ? 'lead' : ''}"><td class="t"><span class="pos">${k + 1}</span>${tDot(t.i)}${tName(l, t.i)}</td><td>${t.j}</td><td class="pts">${t.pts}</td><td>${t.v}</td><td>${t.e}</td><td>${t.d}</td><td>${t.gf}</td><td>${t.gs}</td><td class="${t.sg > 0 ? 'pos-sg' : t.sg < 0 ? 'neg-sg' : ''}">${t.sg > 0 ? '+' : ''}${t.sg}</td></tr>`).join('')}</tbody></table>
@@ -1305,7 +1344,7 @@ function liveTableHTML(l) {
 // Partidas já jogadas na noite. editable: só na tela de quem controla a contagem.
 function liveHistHTML(l, editable = false) {
   const gols = h => { const c = {}; (h.events || []).filter(e => e.type === 'g' && e.pid).forEach(e => { c[e.pid] = (c[e.pid] || 0) + 1; }); return Object.entries(c).map(([id, n]) => esc(dn(playerById(id))) + (n > 1 ? ' ' + n : '')).join(', '); };
-  return l.history.map((h, k) => [h, k]).reverse().map(([h, k]) => { const g = gols(h); return `<div class="ev"><span class="m">${h.n}ª</span>${tDot(h.a)}<b>${h.ga} × ${h.gb}</b>${tDot(h.b)}<span style="color:var(--t2);flex:1">${tName(l, h.a)} × ${tName(l, h.b)} · ${h.winner != null ? tName(l, h.winner) + ' venceu' : 'empate'}${g ? `<br><small>⚽ ${g}</small>` : ''}</span>${editable ? `<button class="btn sm ghost" data-act="live-match-fix" data-k="${k}">Corrigir</button>` : ''}</div>`; }).join('');
+  return l.history.map((h, k) => [h, k]).reverse().map(([h, k]) => { const g = gols(h); return `<div class="ev"><span class="m">${h.n}ª</span>${tDot(h.a)}<b>${h.ga} × ${h.gb}</b>${tDot(h.b)}<span style="color:var(--t2);flex:1">${h.stage ? `<small class="stg">${L.STAGE_NAME[h.stage]}</small><br>` : ''}${tName(l, h.a)} × ${tName(l, h.b)} · ${h.winner != null ? tName(l, h.winner) + ' venceu' : h.pen != null ? `empate, ${tName(l, h.pen)} nos pênaltis` : 'empate'}${g ? `<br><small>⚽ ${g}</small>` : ''}</span>${editable ? `<button class="btn sm ghost" data-act="live-match-fix" data-k="${k}">Corrigir</button>` : ''}</div>`; }).join('');
 }
 
 // Destaques ao vivo: chuteira no artilheiro, cartola no garçom, parede com luva no goleiro menos vazado
@@ -1332,7 +1371,7 @@ function liveViewHTML(l) {
   let top;
   if (m) {
     const [ga, gb] = L.score(m); const running = !!m.runningSince;
-    top = `<div class="lv-head"><b>Partida ${m.n}</b>${running ? '<span class="live"><i></i>AO VIVO</span>' : '<span class="live paused">PAUSADO</span>'}</div>
+    top = `<div class="lv-head"><b>Partida ${m.n}${m.stage ? ` · ${L.STAGE_NAME[m.stage]}` : ''}</b>${running ? '<span class="live"><i></i>AO VIVO</span>' : '<span class="live paused">PAUSADO</span>'}</div>
       <div class="lv-score">
         <div class="tm">${tDot(m.a)}<div class="n">${tName(l, m.a)}</div><div class="gk">🧤 ${gkName(m.gkA)}</div></div>
         <div class="big"><span>${ga}</span><small>×</small><span>${gb}</span></div>
@@ -1345,12 +1384,12 @@ function liveViewHTML(l) {
     const [a, b] = L.nextPair(l);
     const last = l.history[l.history.length - 1];
     top = `<div class="lv-head"><b>Intervalo</b><span class="live paused">ENTRE PARTIDAS</span></div>
-      <p class="muted" style="text-align:center;margin:10px 0">${last ? `Última: ${tName(l, last.a)} ${last.ga} × ${last.gb} ${tName(l, last.b)}.` : ''} Próxima: <b>${tName(l, a)}</b> × <b>${tName(l, b)}</b></p>`;
+      <p class="muted" style="text-align:center;margin:10px 0">${last ? `Última: ${tName(l, last.a)} ${last.ga} × ${last.gb} ${tName(l, last.b)}.` : ''} ${a != null && b != null ? `Próxima${l.tour ? ` (${L.STAGE_NAME[L.tourInfo(l).next.stage].toLowerCase()})` : ''}: <b>${tName(l, a)}</b> × <b>${tName(l, b)}</b>` : l.tour && L.tourInfo(l).champion != null ? `🏆 <b>${tName(l, L.tourInfo(l).champion)}</b> campeão do torneio` : ''}</p>`;
   }
   return `${top}
     ${liveLeadersHTML(l)}
     ${store.clips.some(c => c.night === l.id) ? `<div class="lbl-sm" style="margin-top:14px">Lances em vídeo</div>${clipsListHTML(store.clips.filter(c => c.night === l.id).slice(0, 4), '')}` : ''}
-    <div class="lbl-sm" style="margin-top:14px">Classificação da noite</div>${liveTableHTML(l)}
+    <div class="lbl-sm" style="margin-top:14px">${l.tour ? 'Torneio' : 'Classificação da noite'}</div>${liveTableHTML(l)}
     ${l.history.length ? `<div class="lbl-sm" style="margin-top:12px">Partidas</div>${liveHistHTML(l, store.isMaster)}` : ''}
     <div class="lbl-sm" style="margin-top:12px">Times</div>
     <div class="lv-rosters">${l.teams.map((t, i) => `<div><b>${tDot(i)}${tName(l, i)}</b><small>${t.ids.map(id => esc(dn(playerById(id))) + (t.cap === id ? ' (C)' : '')).join(', ')}</small></div>`).join('')}
@@ -1407,8 +1446,13 @@ function vPartida() {
     const sug = L.nextPair(l);
     const pick = (state.livePick && state.livePick.h === l.history.length && state.livePick.id === l.id) ? state.livePick.sel : sug.filter(x => x != null);
     const last = l.history[l.history.length - 1];
-    const head = last ? (last.winner != null ? `${tName(l, last.winner)} venceu` : 'Empate') : 'Primeira partida';
-    const sub = last ? `${tName(l, last.a)} ${last.ga} × ${last.gb} ${tName(l, last.b)}. Escolha os dois times da próxima partida.` : 'Escolha os dois times que começam. Se um time estiver incompleto, coloque outro que já está completo.';
+    let head = last ? (last.winner != null ? `${tName(l, last.winner)} venceu` : last.pen != null ? `${tName(l, last.pen)} nos pênaltis` : 'Empate') : 'Primeira partida';
+    let sub = last ? `${tName(l, last.a)} ${last.ga} × ${last.gb} ${tName(l, last.b)}. Escolha os dois times da próxima partida.` : 'Escolha os dois times que começam. Se um time estiver incompleto, coloque outro que já está completo.';
+    const T = l.tour ? L.tourInfo(l) : null;
+    if (T) {
+      if (T.next) { head = `🏆 ${L.STAGE_NAME[T.next.stage]}`; sub = `${last ? `Última: ${tName(l, last.a)} ${last.ga} × ${last.gb} ${tName(l, last.b)}. ` : ''}Próximo jogo${T.next.stage === 'g' ? (l.tour.order === 'fixa' ? ' da tabela' : ' sugerido') : ''}: <b>${tName(l, T.next.pair[0])}</b> × <b>${tName(l, T.next.pair[1])}</b>.${T.next.stage === 'g' && l.tour.order !== 'fixa' ? ' Pode trocar por qualquer confronto que ainda não aconteceu.' : ''}`; }
+      else if (T.champion != null) { head = `🏆 ${tName(l, T.champion)} campeão`; sub = 'Torneio encerrado. Toque em "Encerrar a noite" para lançar a rodada (dá para jogar amistosos antes).'; }
+    }
     const ready = pick.length === 2;
     return `<a class="back" href="#/inicio">${I.back}Início</a>${testBar}<div class="page-head"><div><h1>${head}</h1><p>${sub}</p></div></div>
       <div class="lbl-sm">Toque em dois times</div>
@@ -1424,8 +1468,8 @@ function vPartida() {
   const [ga, gb] = L.score(m);
   const running = !!m.runningSince;
   const ev = liveEventsHTML(l, m);
-  const txt = i => (i % 4 === 2 || i % 4 === 1) ? 'color:var(--noite)' : '';
-  return `${testBar}<div class="lv-head"><b>Partida ${m.n}</b>${running ? '<span class="live"><i></i>AO VIVO</span>' : '<span class="live paused">PAUSADO</span>'}</div>
+  const txt = i => lightTeam(i) ? 'color:var(--noite)' : '';
+  return `${testBar}<div class="lv-head"><b>Partida ${m.n}${m.stage ? ` · ${L.STAGE_NAME[m.stage]}` : ''}</b>${running ? '<span class="live"><i></i>AO VIVO</span>' : '<span class="live paused">PAUSADO</span>'}</div>
     <div class="lv-score">
       <div class="tm">${tDot(m.a)}<div class="n">${tName(l, m.a)}</div><button class="gk-btn" data-act="live-gk" data-side="A">🧤 ${gkName(m.gkA)}</button><button class="gk-btn" data-act="live-lineup" data-t="${m.a}">👥 ${L.lineupOf(l, m.a).length} ✎</button></div>
       <div class="big"><span id="lvGa">${ga}</span><small>×</small><span id="lvGb">${gb}</span></div>
@@ -1437,8 +1481,8 @@ function vPartida() {
     <button class="btn block lv-pause ${running ? '' : 'go'}" data-act="live-clock">${running ? '⏸ Parar cronômetro' : (L.elapsed(m) ? '▶ Continuar' : '▶ Começar partida')}</button>
     <div id="lvSusp">${liveSuspHTML(m)}</div>
     <div class="lv-acts">
-      <button class="lv-act g" style="background:${TEAM_COLORS[m.a % 4]};${txt(m.a)}" data-act="live-goal" data-team="${m.a}">⚽<br>Gol ${tName(l, m.a)}</button>
-      <button class="lv-act g" style="background:${TEAM_COLORS[m.b % 4]};${txt(m.b)}" data-act="live-goal" data-team="${m.b}">⚽<br>Gol ${tName(l, m.b)}</button>
+      <button class="lv-act g" style="background:${TEAM_COLORS[m.a % TEAM_COLORS.length]};${txt(m.a)}" data-act="live-goal" data-team="${m.a}">⚽<br>Gol ${tName(l, m.a)}</button>
+      <button class="lv-act g" style="background:${TEAM_COLORS[m.b % TEAM_COLORS.length]};${txt(m.b)}" data-act="live-goal" data-team="${m.b}">⚽<br>Gol ${tName(l, m.b)}</button>
     </div>
     <div class="lv-acts three">
       <button class="lv-act" data-act="live-card" data-c="y"><span class="card-y" style="width:14px;height:20px"></span><br>Amarelo</button>
@@ -1461,7 +1505,7 @@ function liveTick() {
   if (lv?.match) document.querySelectorAll('.lvClockView').forEach(el => { el.textContent = L.fmtClock(L.remaining(lv.match)); });
   if (lv?.match && document.getElementById('lvViewer')) {
     const sus = L.suspended(lv.match);
-    document.querySelectorAll('#lvViewer .lv-susp-t').forEach((el, i) => { const x = sus.filter(s => s.kind === 'b')[i]; if (x) el.textContent = L.fmtClock(x.left); });
+    document.querySelectorAll('#lvViewer .lv-susp-t').forEach((el, i) => { const x = sus.filter(s => s.kind !== 'r')[i]; if (x) el.textContent = L.fmtClock(x.left); });
   }
   if (route().name !== 'partida') return;
   const el = document.getElementById('lvClock');
@@ -1471,7 +1515,7 @@ function liveTick() {
   el.textContent = L.fmtClock(rem);
   // azul: atualiza a contagem e some quando acabam os 2 minutos
   const box = document.getElementById('lvSusp');
-  if (box) { const h = liveSuspHTML(l.match); if (box.dataset.n !== String(L.suspended(l.match).length)) { box.innerHTML = h; box.dataset.n = String(L.suspended(l.match).length); } else box.querySelectorAll('.lv-susp-t').forEach((t, i) => { const x = L.suspended(l.match).filter(s => s.kind === 'b')[i]; if (x) t.textContent = L.fmtClock(x.left); }); }
+  if (box) { const h = liveSuspHTML(l.match); if (box.dataset.n !== String(L.suspended(l.match).length)) { box.innerHTML = h; box.dataset.n = String(L.suspended(l.match).length); } else box.querySelectorAll('.lv-susp-t').forEach((t, i) => { const x = L.suspended(l.match).filter(s => s.kind !== 'r')[i]; if (x) t.textContent = L.fmtClock(x.left); }); }
   if (rem === 0 && l.match.runningSince) {
     L.pause(l); L.saveLive(l);
     try { navigator.vibrate?.([400, 150, 400, 150, 600]); } catch (e) {}
@@ -1515,16 +1559,16 @@ function clipOverlay() {
   const l = L.loadLive(); const m = l?.match;
   if (!m) return { a: l ? 'Intervalo' : 'Capelota', b: '', ga: '', gb: '', clock: '' };
   const [ga, gb] = L.score(m);
-  return { a: l.teams[m.a].name, b: l.teams[m.b].name, ga, gb, clock: `${m.n}ª partida · ${L.fmtClock(L.remaining(m))}`, colorA: TEAM_COLORS[m.a % 4], colorB: TEAM_COLORS[m.b % 4] };
+  return { a: l.teams[m.a].name, b: l.teams[m.b].name, ga, gb, clock: `${m.n}ª partida · ${L.fmtClock(L.remaining(m))}`, colorA: TEAM_COLORS[m.a % TEAM_COLORS.length], colorB: TEAM_COLORS[m.b % TEAM_COLORS.length] };
 }
 function camButtons() {
   const l = L.loadLive(); const m = l?.match;
   const box = cam.el?.querySelector('.cam-acts'); if (!box) return;
-  const t = i => (i % 4 === 2 || i % 4 === 1) ? 'color:var(--noite)' : '';
+  const t = i => lightTeam(i) ? 'color:var(--noite)' : '';
   box.innerHTML = m ? `
-    <button class="cam-b g" style="background:${TEAM_COLORS[m.a % 4]};${t(m.a)}" data-cam="goal" data-team="${m.a}">⚽<b>Gol</b><small>${esc(l.teams[m.a].name)}</small></button>
+    <button class="cam-b g" style="background:${TEAM_COLORS[m.a % TEAM_COLORS.length]};${t(m.a)}" data-cam="goal" data-team="${m.a}">⚽<b>Gol</b><small>${esc(l.teams[m.a].name)}</small></button>
     <button class="cam-b lance" data-cam="lance">🎬<b>Lance</b><small>guardar replay</small></button>
-    <button class="cam-b g" style="background:${TEAM_COLORS[m.b % 4]};${t(m.b)}" data-cam="goal" data-team="${m.b}">⚽<b>Gol</b><small>${esc(l.teams[m.b].name)}</small></button>`
+    <button class="cam-b g" style="background:${TEAM_COLORS[m.b % TEAM_COLORS.length]};${t(m.b)}" data-cam="goal" data-team="${m.b}">⚽<b>Gol</b><small>${esc(l.teams[m.b].name)}</small></button>`
     : `<button class="cam-b lance" style="grid-column:1/-1" data-cam="lance">🎬<b>Lance</b><small>guardar replay</small></button>`;
   const run = cam.el.querySelector('[data-cam="clock"]');
   if (run) run.textContent = m ? (m.runningSince ? '⏸ Parar relógio' : '▶ Relógio') : '—';
@@ -1683,7 +1727,7 @@ async function liveCard(kind) {
   const m = l.match;
   const ids = [...onField(l, m.a), ...onField(l, m.b)];
   const title = { y: 'Cartão amarelo para quem?', b: 'Cartão azul (2 min fora) para quem?', r: 'Cartão vermelho para quem?' }[kind];
-  const sub = { y: 'Continua na partida.', b: 'Fica 2 minutos fora e volta.', r: 'Sai da partida e só volta no próximo jogo.' }[kind];
+  const sub = { y: 'Continua na partida.', b: 'Fica 2 minutos fora. Se o time dele levar gol, volta na hora.', r: 'Sai da partida e ainda desfalca o time nos 2 primeiros minutos do próximo jogo dele (volta antes se o time levar gol).' }[kind];
   const pid = await pickPlayerSheet(title, ids, { sub });
   if (!pid) return;
   const l2 = L.loadLive(); if (!l2?.match) return;
@@ -1761,9 +1805,12 @@ function liveEndFlow(reason) {
   if (!sheetRoot.hidden && sheetRoot.querySelector('[data-end]')) return; // já está aberto
   const m = l.match; const [ga, gb] = L.score(m); const nOpen = m.n;
   const tie = ga === gb;
+  const ko = m.stage && m.stage !== 'g';
+  const txt = i => lightTeam(i) ? 'color:var(--noite)' : 'color:#fff';
   openSheet(`<h2>${esc(reason || 'Encerrar partida')}</h2>
-    <p class="muted" style="margin-bottom:14px">${tName(l, m.a)} ${ga} × ${gb} ${tName(l, m.b)}. ${tie ? 'Empate: as duas equipes saem.' : `${tName(l, ga > gb ? m.a : m.b)} venceu e fica.`}</p>
-    <button class="btn primary block" data-end="ok">Confirmar resultado</button>
+    <p class="muted" style="margin-bottom:14px">${tName(l, m.a)} ${ga} × ${gb} ${tName(l, m.b)}. ${tie ? (ko ? `Empate na ${L.STAGE_NAME[m.stage].toLowerCase()}: quem venceu nos pênaltis?` : l.tour ? 'Empate: 1 ponto para cada.' : 'Empate: as duas equipes saem.') : `${tName(l, ga > gb ? m.a : m.b)} venceu${l.tour ? '' : ' e fica'}.`}</p>
+    ${tie && ko ? `<div class="mt-teams">${[m.a, m.b].map(t => `<button class="mt-team" style="background:${TEAM_COLORS[t % TEAM_COLORS.length]};${txt(t)}" data-end="pen" data-t="${t}"><b>${tName(l, t)}</b><small>venceu nos pênaltis</small></button>`).join('')}</div>`
+      : '<button class="btn primary block" data-end="ok">Confirmar resultado</button>'}
     <button class="btn ghost block" style="margin-top:8px" data-end="__back">Voltar para a partida</button>`, s => {
     s.addEventListener('click', ev => {
       const b = ev.target.closest('[data-end]'); if (!b) return;
@@ -1772,7 +1819,7 @@ function liveEndFlow(reason) {
       const l2 = L.loadLive(); if (!l2?.match) return;
       // outro master já encerrou essa partida
       if (l2.match.n !== nOpen) { toast('Essa partida já foi encerrada por outro master'); render(); return; }
-      L.endMatch(l2);
+      L.endMatch(l2, b.dataset.end === 'pen' ? { pen: +b.dataset.t } : {});
       L.saveLive(l2); render(); window.scrollTo(0, 0);
     });
   });
@@ -1791,18 +1838,33 @@ function bindDateHint(s, id) {
 }
 
 // Começar a noite ao vivo: data oficial e modo teste
-function liveStartSheet() {
+function liveStartSheet(nTeams = 4, gks = []) {
   return new Promise(res => {
+    const gkOpt = sel => gks.map(id => `<option value="${esc(id)}" ${id === sel ? 'selected' : ''}>${esc(dn(playerById(id)))}</option>`).join('') + '<option value="">Escolher a cada jogo</option>';
     openSheet(`<h2>🔴 Começar rodada ao vivo</h2>
       ${dateFieldHTML('lsDate', officialRoundDate())}
+      <div class="field"><label>Formato</label><div class="seg" id="lsFmt"><button type="button" class="on" data-f="normal">Rodada normal</button><button type="button" data-f="tour" ${nTeams < 3 ? 'disabled' : ''}>🏆 Torneio</button></div></div>
+      <div id="lsTour" hidden>
+        <p class="hint" style="margin:-4px 0 10px">Fase de grupos (todos contra todos, ${nTeams * (nTeams - 1) / 2} jogos). ${nTeams >= 4 ? 'Os 4 primeiros vão para a semifinal (1º × 4º, 2º × 3º)' : 'Os 2 primeiros fazem a final'}, depois a final. Empate no mata-mata: pênaltis.</p>
+        <div class="field"><label>Ordem dos jogos dos grupos</label><div class="seg" id="lsOrd"><button type="button" class="on" data-o="fixa">Tabela pronta</button><button type="button" data-o="hora">Na hora</button></div></div>
+        ${gks.length ? `<div class="field"><label>Goleiro fixo de cada lado</label><div class="gk-side"><span>Primeiro time do jogo</span><select class="input" id="lsGkL">${gkOpt(gks[0])}</select><span>Segundo time do jogo</span><select class="input" id="lsGkR">${gkOpt(gks[1] || '')}</select></div><span class="hint">Como na tabela: um goleiro sempre com o time da esquerda e o outro com o da direita. Dá para trocar em cada partida.</span></div>` : ''}
+      </div>
       <label class="check-row"><input type="checkbox" id="lsTest"><span><b>Rodada de teste</b><small>Fica só neste celular: não aparece para a galera, não troca a rodada que já está lançada e não vai para as estatísticas.</small></span></label>
       <button class="btn primary block" style="margin-top:14px" id="lsGo">Começar</button>
       <button class="btn ghost block" style="margin-top:8px" id="lsNo">Cancelar</button>`, s => {
       bindDateHint(s, 'lsDate');
+      s.addEventListener('click', ev => {
+        const f = ev.target.closest('#lsFmt [data-f]'), o = ev.target.closest('#lsOrd [data-o]');
+        if (f && !f.disabled) { $$('#lsFmt button', s).forEach(b => b.classList.toggle('on', b === f)); $('#lsTour', s).hidden = f.dataset.f !== 'tour'; }
+        if (o) $$('#lsOrd button', s).forEach(b => b.classList.toggle('on', b === o));
+      });
       $('#lsGo', s).onclick = () => {
         const date = $('#lsDate', s).value;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Escolha a data da rodada', true); return; }
-        const test = $('#lsTest', s).checked; closeSheet(); res({ date, test });
+        const test = $('#lsTest', s).checked;
+        const tour = $('#lsFmt .on', s)?.dataset.f === 'tour' ? { order: $('#lsOrd .on', s)?.dataset.o || 'fixa', gkL: $('#lsGkL', s)?.value || null, gkR: $('#lsGkR', s)?.value || null } : null;
+        if (tour?.gkL && tour.gkL === tour.gkR) { toast('Escolha goleiros diferentes para cada lado', true); return; }
+        closeSheet(); res({ date, test, tour });
       };
       $('#lsNo', s).onclick = () => { closeSheet(); res(null); };
       $('.sheet-x', sheetRoot).addEventListener('click', () => res(null), { once: true });
@@ -1822,7 +1884,8 @@ async function liveFinish() {
   const posOf = pid => playerById(pid)?.pos || 'L';
   const { entries } = L.nightEntries(l, posOf);
   const st = L.standings(l), top = st[0];
-  const champs = top && top.pts > 0 ? st.filter(t => t.pts === top.pts && t.sg === top.sg && t.gf === top.gf).map(t => l.teams[t.i].name).join(' e ') : '';
+  const TI = l.tour ? L.tourInfo(l) : null;
+  const champs = TI ? (TI.champion != null ? l.teams[TI.champion].name : '') : top && top.pts > 0 ? st.filter(t => t.pts === top.pts && t.sg === top.sg && t.gf === top.gf).map(t => l.teams[t.i].name).join(' e ') : '';
   // rodada de teste: mostra o resultado e descarta, sem tocar no banco
   if (l.test) {
     const ok = await confirmSheet('Encerrar o teste?', `${l.history.length} ${l.history.length === 1 ? 'partida' : 'partidas'}${champs ? `, campeão ${esc(champs)}` : ''}. Como é teste, nada vai para as estatísticas e a rodada que já está lançada continua igual.`, 'Encerrar teste', false);
@@ -1837,7 +1900,7 @@ async function liveFinish() {
       return ex ? '<p class="warn" style="margin-top:8px">Já existe uma rodada nessa data. Ela será substituída, e a versão de agora fica guardada como cópia em Ajustes.</p>' : '';
     };
     openSheet(`<h2>Encerrar a noite e lançar a rodada?</h2>
-      <p class="muted" style="margin-bottom:12px">${l.history.length} partidas. ${champs ? `Campeão: ${esc(champs)} (${top.pts} pontos). ` : ''}Gols, assistências, cartões, vitórias, empates, derrotas e os números dos goleiros vão para a rodada desta data:</p>
+      <p class="muted" style="margin-bottom:12px">${l.history.length} partidas. ${champs ? `Campeão: ${esc(champs)}${TI ? ' do torneio' : ` (${top.pts} pontos)`}. ` : TI ? '<b>O torneio ainda não teve a final.</b> ' : ''}Gols, assistências, cartões, vitórias, empates, derrotas e os números dos goleiros vão para a rodada desta data:</p>
       ${dateFieldHTML('lfDate', l.date)}<div id="lfWarn"></div>
       <button class="btn primary block" style="margin-top:12px" id="lfGo">Lançar rodada</button>
       <button class="btn ghost block" style="margin-top:8px" id="lfNo">Voltar</button>`, s => {
@@ -1853,7 +1916,7 @@ async function liveFinish() {
   if (!date) return;
   if (date !== l.date) { l.date = date; L.saveLive(l); }
   try {
-    const round = { date: l.date, entries, note: `Contada ao vivo: ${l.history.length} partidas.`, teams: l.teams.map(t => ({ name: t.name, ids: t.ids, ...(t.cap ? { cap: t.cap } : {}) })), gks: l.gks || [], matches: l.history.map(h => ({ a: h.a, b: h.b, ga: h.ga, gb: h.gb, gkA: h.gkA || null, gkB: h.gkB || null, gols: (h.events || []).filter(e => e.type === 'g').map(e => ({ s: e.team === h.a ? 0 : 1, pid: e.pid || null, ast: e.ast || null })) })) };
+    const round = { date: l.date, entries, note: `Contada ao vivo: ${l.history.length} partidas.`, teams: l.teams.map(t => ({ name: t.name, ids: t.ids, ...(t.cap ? { cap: t.cap } : {}) })), gks: l.gks || [], matches: l.history.map(h => ({ a: h.a, b: h.b, ga: h.ga, gb: h.gb, gkA: h.gkA || null, gkB: h.gkB || null, ...(h.stage ? { stage: h.stage } : {}), ...(h.pen != null ? { pen: h.pen } : {}), gols: (h.events || []).filter(e => e.type === 'g').map(e => ({ s: e.team === h.a ? 0 : 1, pid: e.pid || null, ast: e.ast || null })) })), ...(l.tour ? { tour: true, note: `Torneio contado ao vivo: ${l.history.length} partidas.` } : {}) };
     const r = await store.saveRound(round, null, 'substituída ao vivo');
     L.saveLive(null); keepAwake(false);
     // avisa a galera que a rodada acabou (mostra o melhor time por 12 horas)
@@ -1916,11 +1979,11 @@ function manualTeamsSheet(fresh) {
   const count = i => line.filter(p => where[p.id] === i).length;
   const capOf = id => where[id] != null && caps[where[id]] === id;
   const chip = p => `<button type="button" class="pk mt-pk ${picked === p.id ? 'sel' : ''} ${where[p.id] != null ? 'in' : ''}" data-mt="pick" data-id="${esc(p.id)}">${capOf(p.id) ? '<span class="cap on-av">C</span>' : ''}${avatar(p, 's')}<span class="nm">${esc(dn(p))}</span></button>`;
-  const txtOn = i => (i % 4 === 1 || i % 4 === 2) ? 'color:var(--noite)' : 'color:#fff';
+  const txtOn = i => lightTeam(i) ? 'color:var(--noite)' : 'color:#fff';
 
   openSheet(`<h2>${fresh ? 'Montar times à mão' : 'Ajustar times'}</h2>
     <p class="muted" style="margin:-6px 0 12px">Toque no atleta e depois no time dele. Na mesma barra, <b>C</b> marca o capitão. Goleiros ficam soltos.</p>
-    <div class="seg" id="mtN" style="margin-bottom:12px">${[2, 3, 4].map(k => `<button type="button" class="${k === n ? 'on' : ''}" data-mt="n" data-n="${k}">${k} times</button>`).join('')}</div>
+    <div class="seg" id="mtN" style="margin-bottom:12px">${[2, 3, 4, 5].map(k => `<button type="button" class="${k === n ? 'on' : ''}" data-mt="n" data-n="${k}">${k} times</button>`).join('')}</div>
     <input class="search" type="search" id="mtQ" placeholder="Buscar atleta" aria-label="Buscar atleta" autocomplete="off" style="margin-bottom:4px">
     <div id="mtBody"></div>
     <div class="mt-bar" id="mtBar" hidden></div>
@@ -1947,7 +2010,7 @@ function manualTeamsSheet(fresh) {
       if (p) {
         const cur = where[p.id];
         bar.innerHTML = `<div class="mt-who">${avatar(p, 's')}<b>${esc(dn(p))}</b><span class="muted small">${cur != null ? 'está no ' + esc(dName(cur)) : 'sem time'}</span><button type="button" class="mt-x" data-mt="unpick" aria-label="Fechar">✕</button></div>
-          <div class="mt-teams">${Array.from({ length: n }, (_, i) => `<button type="button" class="mt-team ${cur === i ? 'on' : ''}" style="background:${TEAM_COLORS[i % 4]};${txtOn(i)}" data-mt="to" data-t="${i}"><b>${esc(dName(i))}</b><small>${count(i)}/${PER_TEAM}</small></button>`).join('')}</div>
+          <div class="mt-teams">${Array.from({ length: n }, (_, i) => `<button type="button" class="mt-team ${cur === i ? 'on' : ''}" style="background:${TEAM_COLORS[i % TEAM_COLORS.length]};${txtOn(i)}" data-mt="to" data-t="${i}"><b>${esc(dName(i))}</b><small>${count(i)}/${PER_TEAM}</small></button>`).join('')}</div>
           <div class="mt-acts"><button type="button" class="btn sm ${capOf(p.id) ? 'primary' : ''}" data-mt="cap" ${cur == null ? 'disabled' : ''}><span class="cap">C</span>${capOf(p.id) ? 'Capitão (tirar)' : 'Fazer capitão'}</button>
             <button type="button" class="btn sm ghost" data-mt="to" data-t="-1" ${cur == null ? 'disabled' : ''}>Tirar do time</button></div>`;
       }
@@ -2159,7 +2222,7 @@ function vAjustes() {
         : isIOS ? `<p>No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</p>`
         : `<p>No Chrome, abra o menu ⋮ e toque em "Instalar app" ou "Adicionar à tela inicial".</p>`}
     </div>`}
-    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 64.</p>`;
+    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 67.</p>`;
 }
 
 // ================= EDITOR DE RODADA =================
@@ -2252,7 +2315,7 @@ function vLancar(date) {
   let body;
   if (ed.teams && ed.teams.length) {
     const inTeam = new Set(ed.teams.flatMap(t => t.ids));
-    body = ed.teams.map((t, i) => `<div class="team-box"><div class="tb-head"><span class="dot" style="background:${TEAM_COLORS[i % 4]}"></span><h3>${esc(t.name || TEAM_NAMES[i])}</h3><span class="hint">${t.cap && playerById(t.cap) ? `<span class="cap">C</span>${esc(dn(playerById(t.cap)))} · ` : ''}vale para o time todo</span></div>
+    body = ed.teams.map((t, i) => `<div class="team-box"><div class="tb-head"><span class="dot" style="background:${TEAM_COLORS[i % TEAM_COLORS.length]}"></span><h3>${esc(t.name || TEAM_NAMES[i])}</h3><span class="hint">${t.cap && playerById(t.cap) ? `<span class="cap">C</span>${esc(dn(playerById(t.cap)))} · ` : ''}vale para o time todo</span></div>
       ${teamResBox(i)}
       ${t.ids.map(playerById).filter(Boolean).map(edPlayer).join('')}</div>`).join('')
       + `<div class="group-title">Outros atletas</div>` + pool.filter(p => !inTeam.has(p.id)).sort(byName).map(edPlayer).join('');
@@ -2398,7 +2461,7 @@ function roundMatchesHTML(r0) {
         <div class="mt-line">${tDot(m.a)}${sel(k, 'a', m.a, m.b)}<b class="mt-sc">${m.ga}</b></div>
         <div class="mt-line">${tDot(m.b)}${sel(k, 'b', m.b, m.a)}<b class="mt-sc">${m.gb}</b></div>
         ${changed ? `<small>Antes: ${nm(m0.a)} ${m0.ga} × ${m0.gb} ${nm(m0.b)}</small>` : ''}</div></div>`;
-    const res = m.ga > m.gb ? `${nm(m.a)} venceu` : m.gb > m.ga ? `${nm(m.b)} venceu` : 'Empate';
+    const res = (m.stage ? L.STAGE_NAME[m.stage] + ' · ' : '') + (m.ga > m.gb ? `${nm(m.a)} venceu` : m.gb > m.ga ? `${nm(m.b)} venceu` : m.pen != null && r.teams[m.pen] ? `Empate, ${nm(m.pen)} nos pênaltis` : 'Empate');
     const sa = scorers(m, 0), sb = scorers(m, 1);
     const gks = [gk(m.gkA), gk(m.gkB)];
     return `<div class="mt-row">
@@ -2438,6 +2501,10 @@ function matchResults(teams, matches) {
 }
 // Times campeões da noite (mesma regra do encerramento: pontos, saldo, gols feitos)
 function champTeams(teams, matches) {
+  // torneio: campeão é quem venceu a final
+  const fin = matches.find(m => m.stage === 'f');
+  if (fin) { const w = L.winnerOf({ winner: fin.ga > fin.gb ? fin.a : fin.gb > fin.ga ? fin.b : null, pen: fin.pen }); return new Set(w != null ? [w] : []); }
+  if (matches.some(m => m.stage)) return new Set();
   const st = L.standings({ teams, history: matches }), top = st[0];
   if (!top || top.pts <= 0) return new Set();
   return new Set(st.filter(t => t.pts === top.pts && t.sg === top.sg && t.gf === top.gf).map(t => t.i));
@@ -2470,8 +2537,8 @@ function matchTeamsSheet({ title, teams, a, b, ga, gb, hint }) {
   return new Promise(res => {
     let A = a, B = b;
     const nm = i => esc(teams[i]?.name || TEAM_NAMES[i]);
-    const txt = i => (i % 4 === 1 || i % 4 === 2) ? 'color:var(--noite)' : 'color:#fff';
-    const side = (cur, key, other) => `<div class="mt-teams">${teams.map((t, i) => `<button type="button" class="mt-team ${cur === i ? 'on' : ''}" style="background:${TEAM_COLORS[i % 4]};${txt(i)}${i === other ? ';opacity:.35' : ''}" data-side="${key}" data-t="${i}" ${i === other ? 'disabled' : ''}><b>${nm(i)}</b></button>`).join('')}</div>`;
+    const txt = i => lightTeam(i) ? 'color:var(--noite)' : 'color:#fff';
+    const side = (cur, key, other) => `<div class="mt-teams">${teams.map((t, i) => `<button type="button" class="mt-team ${cur === i ? 'on' : ''}" style="background:${TEAM_COLORS[i % TEAM_COLORS.length]};${txt(i)}${i === other ? ';opacity:.35' : ''}" data-side="${key}" data-t="${i}" ${i === other ? 'disabled' : ''}><b>${nm(i)}</b></button>`).join('')}</div>`;
     const draw = s => {
       $('#mfBody', s).innerHTML = `<div class="lbl-sm">Lado que fez ${ga} ${ga === 1 ? 'gol' : 'gols'}</div>${side(A, 'a', B)}
         <div class="mf-score">${tDot(A)}<span>${nm(A)}</span><b>${ga} × ${gb}</b><span>${nm(B)}</span>${tDot(B)}</div>
@@ -3037,7 +3104,7 @@ async function cardRoundChampion(r, A, ch) {
   const { c, x } = await cardBase(C.fmtDate(r.date, { year: false }), 'Time campeão da noite');
   // nome do time e campanha
   const ty = FEED ? 250 : 330;
-  x.fillStyle = TEAM_COLORS[ch.color % 4]; x.beginPath(); x.arc(78, ty - 20, 16, 0, Math.PI * 2); x.fill();
+  x.fillStyle = TEAM_COLORS[ch.color % TEAM_COLORS.length]; x.beginPath(); x.arc(78, ty - 20, 16, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#f2ece0'; x.font = `900 ${FEED ? 64 : 80}px ${FD}`; x.fillText(fit(x, '🏆 ' + ch.name, 900), 108, ty);
   if (ch.st) {
     const s = ch.st, sg = (s.sg > 0 ? '+' : '') + s.sg;
@@ -3073,10 +3140,10 @@ async function cardTeamStory(i) {
   const ps = ids.map(playerById).filter(Boolean);
   const n = now(); const date = C.isoDate(n.getDay() === 2 ? n : C.nextGame(n));
   const { c, x } = await cardBase(C.fmtDate(date, { year: false }), 'Times da noite');
-  const col = TEAM_COLORS[i % 4];
+  const col = TEAM_COLORS[i % TEAM_COLORS.length];
   // faixa com o nome do time
   x.fillStyle = col; rr(x, 60, 300, 960, 150, 30); x.fill();
-  x.fillStyle = (i % 4 === 1 || i % 4 === 2) ? '#0a0f1e' : '#f2ece0';
+  x.fillStyle = lightTeam(i) ? '#0a0f1e' : '#f2ece0';
   x.font = `900 96px ${FD}`; x.textAlign = 'center'; x.fillText(fit(x, dName(i), 900), 540, 410); x.textAlign = 'left';
   // posições das figurinhas (até 5 em 2-1-2; mais que isso em grade)
   const L5 = [[300, 730], [780, 730], [540, 1170], [300, 1610], [780, 1610]];
@@ -3426,9 +3493,9 @@ const actions = {
     const gks = drawGks();
     if (teams.length < 2) { toast('Sorteie pelo menos 2 times', true); return; }
     if (L.loadLive() || liveOn()) { const ok = await confirmSheet('Já tem uma rodada ao vivo', 'Começar uma nova descarta a que está em andamento.', 'Começar nova'); if (!ok) return; }
-    if (gks.length < 2) { const ok = await confirmSheet('Faltam goleiros', `Só ${gks.length === 1 ? '1 goleiro marcado' : 'nenhum goleiro marcado'} em "Quem vai jogar". Dá para começar e escolher o goleiro de cada time na partida.`, 'Começar assim', false); if (!ok) return; }
-    const opt = await liveStartSheet(); if (!opt) return;
-    L.saveLive(L.newNight(teams, opt.date, gks, { test: opt.test }));
+    if (gks.length < 2) { const ok = await confirmSheet('Faltam goleiros', `${gks.length === 1 ? 'Só 1 goleiro marcado' : 'Nenhum goleiro marcado'} em "Quem vai jogar". Dá para começar e escolher o goleiro de cada time na partida.`, 'Começar assim', false); if (!ok) return; }
+    const opt = await liveStartSheet(teams.length, gks); if (!opt) return;
+    L.saveLive(L.newNight(teams, opt.date, gks, { test: opt.test, tour: opt.tour }));
     keepAwake(true);
     location.hash = '#/partida';
   },
@@ -3454,6 +3521,8 @@ const actions = {
     const l = L.loadLive(); if (!l || l.match) return;
     const sel = (state.livePick && state.livePick.h === l.history.length && state.livePick.id === l.id) ? state.livePick.sel : L.nextPair(l);
     if (sel.length !== 2 || sel[0] == null || sel[1] == null) { toast('Escolha dois times', true); return; }
+    const why = l.tour ? L.tourCheck(l, sel[0], sel[1]) : null;
+    if (why) { toast(why, true); return; }
     L.startMatch(l, sel[0], sel[1]); state.livePick = null; L.saveLive(l); keepAwake(true); render(); window.scrollTo(0, 0);
   },
   'live-confirm': el => { const l = L.loadLive(); if (!l) return; l.teams[+el.dataset.t].confirmed = true; L.saveLive(l); render(); toast('Time confirmado'); },
