@@ -1,4 +1,4 @@
-// Partida ao vivo: 8 minutos ou 2 gols (o que vier primeiro), rodízio de times e lançamento automático da rodada.
+// Partida ao vivo: 8 minutos ou 2 gols (o que vier primeiro; no torneio, 8 minutos corridos sem limite de gols), rodízio de times e lançamento automático da rodada.
 // Regras da Capelota:
 //  - a comissão escolhe livremente quais times jogam cada partida (o app só sugere: quem vence fica)
 //  - antes do primeiro jogo de cada time, confirma-se se o time está completo; se faltar alguém,

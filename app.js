@@ -1377,7 +1377,7 @@ function liveViewHTML(l) {
         <div class="big"><span>${ga}</span><small>×</small><span>${gb}</span></div>
         <div class="tm">${tDot(m.b)}<div class="n">${tName(l, m.b)}</div><div class="gk">🧤 ${gkName(m.gkB)}</div></div>
       </div>
-      <div class="lv-clock"><b class="lvClockView">${L.fmtClock(L.remaining(m))}</b><span>${L.remaining(m) === 0 ? 'Tempo esgotado' : `8 min · ${GOAL_RULE}`}</span></div>
+      <div class="lv-clock"><b class="lvClockView">${L.fmtClock(L.remaining(m))}</b><span>${L.remaining(m) === 0 ? 'Tempo esgotado' : `8 min · ${goalRule(l)}`}</span></div>
       ${liveSuspHTML(m)}
       ${m.events.length ? `<div class="lbl-sm">Lances</div>${liveEventsHTML(l, m)}` : ''}`;
   } else {
@@ -1477,7 +1477,7 @@ function vPartida() {
     </div>
     ${[m.a, m.b].filter(ti => !l.teams[ti].confirmed).map(ti => `<div class="lv-confirm">${tDot(ti)}<span><b>${tName(l, ti)}</b> está completo? <small>${L.lineupOf(l, ti).map(id => esc(dn(playerById(id)))).join(', ')}</small></span>
       <button class="btn sm primary" data-act="live-confirm" data-t="${ti}">✅ Completo</button><button class="btn sm" data-act="live-lineup" data-t="${ti}">✏ Ajustar</button></div>`).join('')}
-    <div class="lv-clock"><b id="lvClock">${L.fmtClock(L.remaining(m))}</b><span>${L.remaining(m) === 0 ? 'Tempo esgotado' : `restam de 08:00 · ${GOAL_RULE}`}</span></div>
+    <div class="lv-clock"><b id="lvClock">${L.fmtClock(L.remaining(m))}</b><span>${L.remaining(m) === 0 ? 'Tempo esgotado' : `restam de 08:00 · ${goalRule(l)}`}</span></div>
     <button class="btn block lv-pause ${running ? '' : 'go'}" data-act="live-clock">${running ? '⏸ Parar cronômetro' : (L.elapsed(m) ? '▶ Continuar' : '▶ Começar partida')}</button>
     <div id="lvSusp">${liveSuspHTML(m)}</div>
     <div class="lv-acts">
@@ -1498,6 +1498,7 @@ function vPartida() {
     <section class="sec">${table}</section>`;
 }
 const GOAL_RULE = '2 gols vence';
+const goalRule = l => l?.tour ? 'sem limite de gols' : GOAL_RULE;
 
 function liveTick() {
   // relógios da tela de quem acompanha
@@ -1713,7 +1714,8 @@ async function liveGoal(team) {
   const res = { pid, ast: ast || null };
   const [ga, gb] = L.score(l2.match);
   render();
-  if (ga >= L.GOALS_TO_WIN || gb >= L.GOALS_TO_WIN) {
+  // no torneio é só tempo: 8 minutos corridos, sem limite de gols
+  if (!l2.tour && (ga >= L.GOALS_TO_WIN || gb >= L.GOALS_TO_WIN)) {
     L.pause(l2); L.saveLive(l2); render();
     try { navigator.vibrate?.([300, 120, 300]); } catch (e) {}
     beep();
@@ -1845,7 +1847,7 @@ function liveStartSheet(nTeams = 4, gks = []) {
       ${dateFieldHTML('lsDate', officialRoundDate())}
       <div class="field"><label>Formato</label><div class="seg" id="lsFmt"><button type="button" class="on" data-f="normal">Rodada normal</button><button type="button" data-f="tour" ${nTeams < 3 ? 'disabled' : ''}>🏆 Torneio</button></div></div>
       <div id="lsTour" hidden>
-        <p class="hint" style="margin:-4px 0 10px">Fase de grupos (todos contra todos, ${nTeams * (nTeams - 1) / 2} jogos). ${nTeams >= 4 ? 'Os 4 primeiros vão para a semifinal (1º × 4º, 2º × 3º)' : 'Os 2 primeiros fazem a final'}, depois a final. Empate no mata-mata: pênaltis.</p>
+        <p class="hint" style="margin:-4px 0 10px">Fase de grupos (todos contra todos, ${nTeams * (nTeams - 1) / 2} jogos). ${nTeams >= 4 ? 'Os 4 primeiros vão para a semifinal (1º × 4º, 2º × 3º)' : 'Os 2 primeiros fazem a final'}, depois a final. Partidas de 8 minutos corridos, sem limite de gols. Empate no mata-mata: pênaltis.</p>
         <div class="field"><label>Ordem dos jogos dos grupos</label><div class="seg" id="lsOrd"><button type="button" class="on" data-o="fixa">Tabela pronta</button><button type="button" data-o="hora">Na hora</button></div></div>
         ${gks.length ? `<div class="field"><label>Goleiro fixo de cada lado</label><div class="gk-side"><span>Primeiro time do jogo</span><select class="input" id="lsGkL">${gkOpt(gks[0])}</select><span>Segundo time do jogo</span><select class="input" id="lsGkR">${gkOpt(gks[1] || '')}</select></div><span class="hint">Como na tabela: um goleiro sempre com o time da esquerda e o outro com o da direita. Dá para trocar em cada partida.</span></div>` : ''}
       </div>
@@ -2222,7 +2224,7 @@ function vAjustes() {
         : isIOS ? `<p>No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</p>`
         : `<p>No Chrome, abra o menu ⋮ e toque em "Instalar app" ou "Adicionar à tela inicial".</p>`}
     </div>`}
-    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 67.</p>`;
+    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 68.</p>`;
 }
 
 // ================= EDITOR DE RODADA =================
