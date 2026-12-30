@@ -225,6 +225,8 @@ export function tourInfo(l) {
   const left = groupDone ? [] : (l.tour.order === 'fixa' ? groupOrder(n) : allPairs(n)).filter(([a, b]) => !G.some(h => samePair(h, a, b)));
   let next = null;
   if (!groupDone) next = { stage: 'g', pair: l.tour.order === 'fixa' ? left[0] : suggestGroupPair(l, left), left };
+  // o 1º colocado escolhe se joga a primeira ou a segunda semifinal (para não emendar direto do último jogo dos grupos)
+  else if (hasSemis && !S1 && !S2) { const first = l.tour.semiFirst === 's2' ? 's2' : 's1'; next = { stage: first, pair: first === 's1' ? semis[0] : semis[1], choose: true }; }
   else if (hasSemis && !S1) next = { stage: 's1', pair: semis[0] };
   else if (hasSemis && !S2) next = { stage: 's2', pair: semis[1] };
   else if (!F && final) next = { stage: 'f', pair: final };

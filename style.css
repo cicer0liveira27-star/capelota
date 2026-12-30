@@ -882,3 +882,7 @@ button.cx-card.in b { color: #3ccf8e; }
 .stg { color: var(--amarelo); font-weight: 800; font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
 .gk-side { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; font-size: 13.5px; color: var(--texto-2, #c9cfdc); }
 .lv-susp small { opacity: .8; font-size: 11.5px; }
+.semi-pick { margin: 0 0 14px; padding: 12px; border-radius: 14px; border: 1px solid var(--amarelo); background: color-mix(in srgb, var(--amarelo) 8%, var(--vest)); }
+.semi-pick .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.semi-pick .seg button { display: flex; flex-direction: column; gap: 3px; padding: 10px 8px; height: auto; line-height: 1.2; }
+.semi-pick .seg button small { font-size: 11.5px; font-weight: 500; opacity: .8; }

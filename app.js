@@ -1455,6 +1455,11 @@ function vPartida() {
     }
     const ready = pick.length === 2;
     return `<a class="back" href="#/inicio">${I.back}Início</a>${testBar}<div class="page-head"><div><h1>${head}</h1><p>${sub}</p></div></div>
+      ${T?.next?.choose ? (() => {
+        const lider = T.table[0].i, joga = T.next.stage === 's1';
+        return `<div class="semi-pick"><div class="lbl-sm">🏅 ${tName(l, lider)} terminou em 1º e escolhe quando joga a semifinal</div>
+          <div class="seg"><button type="button" class="${joga ? 'on' : ''}" data-act="tour-semi-first" data-s="s1">Jogar a 1ª semifinal<small>${tName(l, T.semis[0][0])} × ${tName(l, T.semis[0][1])} agora</small></button><button type="button" class="${!joga ? 'on' : ''}" data-act="tour-semi-first" data-s="s2">Jogar a 2ª semifinal<small>${tName(l, T.semis[1][0])} × ${tName(l, T.semis[1][1])} primeiro</small></button></div></div>`;
+      })() : ''}
       <div class="lbl-sm">Toque em dois times</div>
       <div class="lv-next">${l.teams.map((t, ti) => { const on = pick.includes(ti); const abs = (t.absent || []).length; return `<button class="lv-team ${on ? 'on' : ''}" data-act="live-pick" data-t="${ti}">${tDot(ti)}<b>${tName(l, ti)}</b><span>${pc[ti]} ${pc[ti] === 1 ? 'partida' : 'partidas'}${last && last.winner === ti ? ' · venceu' : ''}${t.confirmed ? ' · ✅ confirmado' : ''}${abs ? ` · ⚠ ${abs} ${abs === 1 ? 'faltando' : 'faltando'}` : ''}</span><small>${L.defaultLineup(l, ti).map(id => esc(dn(playerById(id))) + (t.cap === id ? ' (C)' : '')).join(', ')}</small></button>`; }).join('')}</div>
       <button class="btn primary block" style="margin-top:12px;min-height:56px;font-size:17px" data-act="live-start-match" ${ready ? '' : 'disabled'}>${ready ? `▶ ${tName(l, pick[0])} × ${tName(l, pick[1])}` : 'Escolha dois times'}</button>
@@ -2224,7 +2229,7 @@ function vAjustes() {
         : isIOS ? `<p>No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</p>`
         : `<p>No Chrome, abra o menu ⋮ e toque em "Instalar app" ou "Adicionar à tela inicial".</p>`}
     </div>`}
-    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 68.</p>`;
+    <p class="hint" style="text-align:center;margin-top:22px">Capelota, terças às 19h. Versão 69.</p>`;
 }
 
 // ================= EDITOR DE RODADA =================
@@ -3377,6 +3382,11 @@ const actions = {
     try { await store.saveRound(cur, null, 'partidas corrigidas'); state.matchEdit = null; toast(n === 1 ? 'Partida corrigida' : `${n} partidas corrigidas`); }
     catch (e) { toast(e.message, true); el.disabled = false; return; }
     redrawMatches(true, r.id);
+  },
+  'tour-semi-first': el => {
+    const l = L.loadLive(); if (!l?.tour || l.match) return;
+    const T = L.tourInfo(l); if (!T?.next?.choose) return;
+    l.tour.semiFirst = el.dataset.s; L.saveLive(l); state.livePick = null; render();
   },
   'live-swap': async () => {
     const l = L.loadLive(); const m = l?.match; if (!m) return;
